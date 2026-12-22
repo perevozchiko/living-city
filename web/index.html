@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>Living City — build a city, then destroy it</title>
+<meta name="description" content="Build a living isometric 3D city in your browser — houses, rivers, people, animals and traffic — then wreck it with meteors, tornadoes, tanks, UFOs and more.">
+<meta property="og:title" content="Living City — build it, then destroy it">
+<meta property="og:description" content="A living isometric 3D city in the browser. Build it, then unleash 21 disasters.">
+<meta property="og:image" content="https://perevozchiko.github.io/living-city/preview.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#16181d">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🏙️</text></svg>">
+<link rel="stylesheet" href="style.css">
+<script type="importmap">{ "imports": { "three": "./js/vendor/three.module.min.js" } }</script>
+</head>
+<body data-mode="start">
+<canvas id="scene"></canvas>
+<div id="flash"></div>
+
+<header id="top">
+  <div class="brand"><span class="logo">🏙️</span><span class="name">Living City</span></div>
+  <div id="stats"></div>
+  <div id="actions"></div>
+</header>
+
+<footer id="dock">
+  <div id="tabs"></div>
+  <div id="tools"></div>
+</footer>
+
+<div id="start">
+  <div class="panel">
+    <div class="big">🏙️</div>
+    <h1>Living City</h1>
+    <p>Build your own city — then destroy it</p>
+    <div class="row">
+      <button id="bEmpty" class="btn">Empty plot</button>
+      <button id="bRandom" class="btn primary">Random city</button>
+    </div>
+    <small id="hint"></small>
+  </div>
+</div>
+
+<div id="toast"></div>
+<div id="modal"></div>
+<noscript>This game needs JavaScript and WebGL.</noscript>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>

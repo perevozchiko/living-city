@@ -1,0 +1,9 @@
+{
+  "name": "living-city",
+  "private": true,
+  "type": "module",
+  "description": "Build a living isometric 3D city in the browser, then destroy it.",
+  "scripts": {
+    "check": "node test/check.mjs"
+  }
+}

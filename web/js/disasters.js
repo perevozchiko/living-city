@@ -864,6 +864,7 @@ export class Disasters {
     const trees = [];
     for (const list of [A.people, A.animals, A.vehicles]) for (const a of list) if (A.grab(a, 'grav')) held.push({ a, vy: rand(0.2, 0.6), y0: a.y, spin: [rand(-1, 1), rand(-1, 1)] });
     for (const o of W.objs) if (o && (o.kind === 'tree' || o.kind === 'prop') && Math.random() < 0.7) {
+      W._unchunk(o); W._touch(o);
       W.objs[o.k] = null; W.obj[o.k] = 0; W.live.delete(o);
       trees.push({ g: o.group, vy: rand(0.15, 0.45), s: [rand(-0.8, 0.8), rand(-0.8, 0.8)] });
     }

@@ -20,10 +20,14 @@ const ICON_LIGHTHOUSE = '<svg viewBox="0 0 32 32" width="26" height="26"><path d
 const lowEnd = /Mobi|Android|iPhone|iPad/i.test(navigator.userAgent) || (navigator.hardwareConcurrency || 8) <= 4;
 const canvas = $('#scene');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: !lowEnd || devicePixelRatio < 2, alpha: true, powerPreference: 'high-performance' });
-renderer.setPixelRatio(Math.min(devicePixelRatio, lowEnd ? 1.5 : 2));
+const PR_MAX = Math.min(devicePixelRatio, lowEnd ? 1.5 : 2);
+const PR_LEVELS = [2, 1.75, 1.5, 1.25, 1, 0.85, 0.75].filter((p) => p <= PR_MAX + 0.01);
+if (PR_LEVELS[0] !== PR_MAX) PR_LEVELS.unshift(PR_MAX);
+let prLevel = 0;
+renderer.setPixelRatio(PR_LEVELS[0]);
 renderer.setClearColor(0x000000, 0);
 renderer.shadowMap.enabled = true;
-renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.shadowMap.type = THREE.PCFShadowMap;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.05;
 const scene = new THREE.Scene();
@@ -240,9 +244,11 @@ function skyColors() {
   const mix = (a, b, c) => '#' + new THREE.Color(a).lerp(new THREE.Color(b), n).lerp(new THREE.Color(c), d).getHexString();
   return [mix(P.sky[0], '#0b1026', '#3d4450'), mix(P.sky[1], '#2a2f5a', '#6b7380')];
 }
+let skyCss = '';
 function applySky() {
   const [a, b] = skyColors();
-  document.body.style.background = `linear-gradient(180deg, ${a} 0%, ${b} 100%)`;
+  const css = `linear-gradient(180deg, ${a} 0%, ${b} 100%)`;
+  if (css !== skyCss) { skyCss = css; document.body.style.background = css; }
 }
 
 async function finishCity() {
@@ -557,8 +563,26 @@ function render() {
   renderer.render(scene, camera);
   camera.position.copy(camSave);
 }
+// lower the resolution when the device can't keep up, raise it back when it can
+let perfT = 0, perfFrames = 0, perfGood = 0;
+function adaptResolution(raw) {
+  perfT += raw;
+  perfFrames++;
+  if (perfT < 1.5) return;
+  const fps = perfFrames / perfT;
+  perfT = 0;
+  perfFrames = 0;
+  if (document.hidden) return;
+  if (fps < 42 && prLevel < PR_LEVELS.length - 1) { prLevel++; perfGood = 0; }
+  else if (fps > 57 && prLevel > 0) { if (++perfGood >= 3) { prLevel--; perfGood = 0; } else return; }
+  else return;
+  renderer.setPixelRatio(PR_LEVELS[prLevel]);
+  resize();
+}
 function loop() {
-  const dt = Math.min(0.05, clock.getDelta());
+  const raw = clock.getDelta();
+  const dt = Math.min(0.05, raw);
+  if (G.mode !== 'start') adaptResolution(raw);
   tick(dt);
   render();
   frames++;
@@ -594,7 +618,7 @@ function tick(dt) {
     const x = Math.min(1, pp.t / 0.35);
     const s = x < 1 ? 1 + Math.sin(x * Math.PI) * 0.25 - (1 - x) * (1 - x) : 1;
     pp.o.group.scale.setScalar(Math.max(0.01, s));
-    if (x >= 1) popping.splice(k, 1);
+    if (x >= 1) { popping.splice(k, 1); W._touch(pp.o); }
   }
 
   W.update(dt, time);

@@ -3,6 +3,11 @@ import * as THREE from 'three';
 import { N, tileCenter, toTile, inMap, idx, mulberry, DIRS, rand, chance, pick } from './util.js';
 import { STYLES } from './styles.js';
 import { MODEL, rubble as rubbleModel, bridge as bridgeModel, GEO } from './models.js';
+import { mergeGeometries } from './vendor/BufferGeometryUtils.js';
+
+// Static objects are merged into chunks of CH x CH tiles, so the whole city costs a few dozen draw calls.
+const CH = 6;
+const NC = Math.ceil(N / CH);
 
 export const T = { GRASS: 0, ROAD: 1, WATER: 2, PLAZA: 3, SAND: 4, FIELD: 5 };
 export const OBJ_TYPES = ['', 'house', 'mansion', 'apartment', 'skyscraper', 'tower', 'factory', 'cooling', 'shop', 'hospital',
@@ -37,7 +42,86 @@ export class World {
     this.matBurnt = this.matBody.clone();
     this.matBurnt.color.set(0x2e2a28);
     this.matBeam = new THREE.MeshBasicMaterial({ color: 0xfff3b0, transparent: true, opacity: 0.16, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
+    this.chunks = Array.from({ length: NC * NC }, () => ({ meshes: [], dirty: false, at: 0 }));
+    this.clock = 0;
     this._buildGround();
+  }
+
+  // ---------- static batching ----------
+  _chunkOf(o) {
+    return this.chunks[Math.floor(o.j / CH) * NC + Math.floor(o.i / CH)];
+  }
+  _touch(o) {
+    const c = this._chunkOf(o);
+    if (!c.dirty) c.at = this.clock;
+    c.dirty = true;
+  }
+  // take an object out of its chunk so it can move or change on its own
+  _unchunk(o) {
+    if (!o.inChunk) return;
+    o.inChunk = false;
+    if (o.body) o.body.visible = true;
+    if (o.glow) o.glow.visible = true;
+    this._touch(o);
+  }
+  _chunkable(o) {
+    return o.state === 'ok' && !o.shake && o.group.scale.x === 1 && o.group.parent === this.group;
+  }
+  _rebuildChunk(ci) {
+    const c = this.chunks[ci];
+    c.dirty = false;
+    for (const m of c.meshes) {
+      this.group.remove(m);
+      m.geometry.dispose();
+    }
+    c.meshes = [];
+    const cx = ci % NC, cz = Math.floor(ci / NC);
+    const groups = new Map();
+    const M = new THREE.Matrix4();
+    for (let j = cz * CH; j < Math.min(N, cz * CH + CH); j++)
+      for (let i = cx * CH; i < Math.min(N, cx * CH + CH); i++) {
+        const o = this.objs[idx(i, j)];
+        if (!o) continue;
+        if (!this._chunkable(o)) {
+          o.inChunk = false;
+          if (o.body) o.body.visible = true;
+          if (o.glow) o.glow.visible = true;
+          continue;
+        }
+        o.group.updateMatrix();
+        for (const mesh of [o.body, o.glow]) {
+          if (!mesh) continue;
+          mesh.updateMatrix();
+          M.multiplyMatrices(o.group.matrix, mesh.matrix);
+          const key = mesh.material.id + (mesh.castShadow ? 's' : '');
+          if (!groups.has(key)) groups.set(key, { mat: mesh.material, shadow: mesh.castShadow, list: [] });
+          groups.get(key).list.push(mesh.geometry.clone().applyMatrix4(M));
+          mesh.visible = false;
+        }
+        o.inChunk = true;
+      }
+    for (const g of groups.values()) {
+      const geo = mergeGeometries(g.list);
+      g.list.forEach((x) => x.dispose());
+      if (!geo) continue;
+      geo.computeBoundingSphere();
+      const m = new THREE.Mesh(geo, g.mat);
+      m.castShadow = g.shadow;
+      m.receiveShadow = true;
+      m.matrixAutoUpdate = false;
+      this.group.add(m);
+      c.meshes.push(m);
+    }
+  }
+  _flushChunks(force = false) {
+    let n = 0;
+    for (let k = 0; k < this.chunks.length; k++) {
+      const c = this.chunks[k];
+      if (!c.dirty) continue;
+      if (!force && this.clock - c.at < 0.3) continue;
+      this._rebuildChunk(k);
+      if (!force && ++n >= 3) break;
+    }
   }
 
   // ---------- ground ----------
@@ -298,6 +382,7 @@ export class World {
     };
     this.objs[k] = o;
     if (parts.length || emitters.length) this.live.add(o);
+    this._touch(o);
     return o;
   }
 
@@ -311,6 +396,7 @@ export class World {
       });
       this.live.delete(o);
       if (o.occupants) this.G.agents.evacuate(o, false);
+      this._touch(o);
     }
     this.objs[k] = null;
     this.obj[k] = 0;
@@ -380,6 +466,7 @@ export class World {
     if (!o || o.state !== 'ok' || o.kind === 'rubble') return;
     o.hp -= amount;
     o.shake = Math.min(0.5, o.shake + amount * 0.006);
+    if (o.shake > 0) { this._unchunk(o); this.live.add(o); }
     const G = this.G;
     if (o.kind !== 'building') {
       if (o.hp <= 0) {
@@ -414,6 +501,8 @@ export class World {
   flingObj(o, vel) {
     // a tree (or prop) flies away as a whole and lands on its side
     const G = this.G;
+    this._unchunk(o);
+    this._touch(o);
     this.objs[o.k] = null;
     this.obj[o.k] = 0;
     this.live.delete(o);
@@ -425,6 +514,7 @@ export class World {
     const G = this.G;
     o.state = 'collapsing';
     o.t = 0;
+    this._unchunk(o);
     this.live.add(o);
     for (const p of o.parts) p.speed *= 0.2;
     if (o.occupants) G.agents.evacuate(o, true);
@@ -456,6 +546,8 @@ export class World {
   // ---------- per frame ----------
   update(dt, time) {
     const G = this.G;
+    this.clock += dt;
+    this._flushChunks();
     this.waterMat.uniforms.uTime.value = time;
     this.waterMat.uniforms.uLight.value = 1 - this.night * 0.55;
     this.matGlow.emissiveIntensity = this.night * 1.6;
@@ -477,6 +569,7 @@ export class World {
         if (o.state === 'ok') {
           o.group.position.x = o.x + (Math.random() - 0.5) * o.shake * 0.12;
           o.group.position.z = o.z + (Math.random() - 0.5) * o.shake * 0.12;
+          if (!o.shake) { o.group.position.x = o.x; o.group.position.z = o.z; this._touch(o); }
         }
       }
       if (o.burning > 0) this._burn(o, dt);
@@ -515,6 +608,7 @@ export class World {
     if (!o.burnt && o.hp < o.maxHp * 0.55) {
       o.burnt = true;
       if (o.body) o.body.material = this.matBurnt;
+      if (o.inChunk) { this._unchunk(o); this.live.add(o); o.shake = 0.05; }
     }
     // spread
     if (Math.random() < dt * 0.25 * o.burning) {

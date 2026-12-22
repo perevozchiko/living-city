@@ -110,11 +110,13 @@ const BUILD = [
   { id: 'catCity', tools: [['shop', '🏪'], ['hospital', '🏥'], ['townhall', '🏛️'], ['factory', '🏭'], ['cooling', '⚡'], ['tower', '🗼'], ['watertower', '🛢️'], ['lamp', '💡']] },
   { id: 'catFun', tools: [['ferris', '🎡'], ['fountain', '⛲'], ['castle', '🏰'], ['lighthouse', ICON_LIGHTHOUSE], ['turbine', '🌬️']] },
   { id: 'catNature', tools: [['tree', '🌳'], ['pine', '🌲'], ['palm', '🌴'], ['flowers', '🌷'], ['rock', '🪨']] },
-  { id: 'catLife', tools: [['people', '🚶'], ['dog', '🐕'], ['cat', '🐈'], ['cow', '🐄'], ['sheep', '🐑'], ['horse', '🐎'], ['chicken', '🐔'], ['duck', '🦆'], ['car', '🚗'], ['taxi', '🚕'], ['bus', '🚌'], ['truck', '🚚'], ['boat', '⛵'], ['birds', '🐦']] },
+  { id: 'catLife', tools: [['people', '🚶'], ['dog', '🐕'], ['cat', '🐈'], ['cow', '🐄'], ['sheep', '🐑'], ['horse', '🐎'], ['chicken', '🐔'], ['duck', '🦆'], ['birds', '🐦']] },
+  { id: 'catTransport', tools: [['car', '🚗'], ['taxi', '🚕'], ['bus', '🚌'], ['truck', '🚚'], ['policecar', '🚓'], ['ambulance', '🚑'], ['firetruck', '🚒'], ['garbage', '🚛'], ['icecream', '🍦'], ['boat', '⛵']] },
 ];
 const TERRAIN = { grass: T.GRASS, road: T.ROAD, water: T.WATER, plaza: T.PLAZA, sand: T.SAND, field: T.FIELD };
 const ANIMALS = new Set(['dog', 'cat', 'cow', 'sheep', 'horse', 'chicken', 'duck']);
-const VEHS = new Set(['car', 'taxi', 'bus', 'truck', 'boat']);
+const VEHS = new Set(['car', 'taxi', 'bus', 'truck', 'boat', 'policecar', 'ambulance', 'firetruck', 'garbage', 'icecream']);
+const VEH_KIND = { policecar: 'police', firetruck: 'fire' };
 let tool = null, cat = 'catLand';
 
 function setTool(id) {
@@ -164,6 +166,12 @@ function renderToolbar() {
   }
   document.querySelectorAll('.tool').forEach((b) => b.classList.toggle('on', (b.dataset.id || null) === tool));
 }
+
+// a mouse wheel scrolls the tool row sideways when it is a single row (phones in landscape, narrow windows)
+document.querySelector('#tools').addEventListener('wheel', (e) => {
+  const el = e.currentTarget;
+  if (el.scrollWidth > el.clientWidth + 2 && Math.abs(e.deltaY) > Math.abs(e.deltaX)) { el.scrollLeft += e.deltaY; e.preventDefault(); }
+}, { passive: false });
 
 // ---------- top bar ----------
 function topButton(icon, label, fn, cls = '') {
@@ -265,7 +273,9 @@ function spawnEmergency() {
   const roads = [];
   for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) if (W.isRoad(i, j)) roads.push([i, j]);
   if (!roads.length) return;
-  for (const k of ['police', 'police', 'fire']) { const [i, j] = pick(roads); A.spawnVehicle(k, i, j); }
+  const want = { police: 2, fire: 2, ambulance: 2 };
+  for (const v of A.vehicles) if (want[v.kind] && !v.wreck) want[v.kind]--;
+  for (const [k, n] of Object.entries(want)) for (let c = 0; c < n; c++) { const [i, j] = pick(roads); A.spawnVehicle(k, i, j); }
 }
 async function restoreCity() {
   if (!beforeCode) return;
@@ -502,7 +512,7 @@ function apply(p, first) {
     return;
   }
   if (ANIMALS.has(tool)) { A.spawnAnimal(tool, p.x, p.z, { exact: true }); G.audio.animal(tool, x, z); return; }
-  if (VEHS.has(tool)) { A.spawnVehicle(tool, i, j); G.audio.honk(x, z); return; }
+  if (VEHS.has(tool)) { A.spawnVehicle(VEH_KIND[tool] || tool, i, j); G.audio.honk(x, z); return; }
   if (tool === 'birds') { A.spawnBirds(p.x, p.z, 6); G.audio.chirp(); return; }
   // building / nature
   const id = OBJ_ID[tool];

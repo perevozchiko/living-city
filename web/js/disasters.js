@@ -25,7 +25,21 @@ export const DTOOLS = [
   { id: 'mech', icon: '🤖' },
   { id: 'megaball', icon: '🎳' },
   { id: 'gravity', icon: '🎈' },
-  { id: 'blackhole', icon: '🕳️' },
+  { id: 'blackhole', icon: '🌌' },
+  { id: 'asteroid', icon: '🌑' },
+  { id: 'barrage', icon: '💥' },
+  { id: 'gas', icon: '💣' },
+  { id: 'heli', icon: '🚁' },
+  { id: 'dragon', icon: '🐉' },
+  { id: 'dino', icon: '🦖' },
+  { id: 'aliens', icon: '👽' },
+  { id: 'swarm', icon: '🐝' },
+  { id: 'flood', icon: '💧' },
+  { id: 'sinkhole', icon: '🕳️' },
+  { id: 'hurricane', icon: '🌀' },
+  { id: 'blizzard', icon: '❄️' },
+  { id: 'acid', icon: '☣️' },
+  { id: 'laser', icon: '🛰️' },
   { id: 'nuke', icon: '☢️' },
 ];
 
@@ -629,7 +643,7 @@ export class Disasters {
   }
 
   // ---------- UFO ----------
-  t_ufo(x, z) {
+  t_ufo(x, z, scale = 1, life = 22) {
     const self = this, G = this.G, W = this.W, A = this.A;
     const g = new THREE.Group();
     const disc = new THREE.Mesh(new THREE.SphereGeometry(0.8, 20, 8), new THREE.MeshStandardMaterial({ color: 0xb8c2cc, metalness: 0.6, roughness: 0.3 }));
@@ -649,6 +663,7 @@ export class Disasters {
     beam.position.y = -1.5;
     g.add(beam);
     g.position.set(x, 10, z);
+    g.scale.setScalar(scale);
     this.mesh(g);
     const hum = this.au.loop('ufo' + Math.random(), 'ufo');
     let t = 0, laser = 2.5, tx = x, tz = z;
@@ -656,8 +671,8 @@ export class Disasters {
     this.add({
       update(dt) {
         t += dt;
-        const leaving = t > 22;
-        const hy = leaving ? 3 + (t - 22) * (t - 22) * 4 : Math.max(3, 10 - t * 5);
+        const leaving = t > life;
+        const hy = leaving ? 3 + (t - life) * (t - life) * 4 : Math.max(3 * Math.max(0.8, scale), 10 - t * 5);
         if (Math.random() < dt * 0.4) { tx = clamp(g.position.x + rand(-4, 4), -N / 2 + 1, N / 2 - 1); tz = clamp(g.position.z + rand(-4, 4), -N / 2 + 1, N / 2 - 1); }
         g.position.x += (tx - g.position.x) * dt * 0.5;
         g.position.z += (tz - g.position.z) * dt * 0.5;
@@ -674,7 +689,7 @@ export class Disasters {
           for (const list of [A.people, A.animals, A.vehicles]) for (const a of list) {
             if (held.length > 25) break;
             if (a.state === 'grabbed' || a.state === 'inside' || a.state === 'gone') continue;
-            if (dist2(a.x, a.z, cx, cz) < 0.8 && A.grab(a, g)) { held.push({ a, t: 0 }); if (list === A.people) self.au.scream(a.x, a.z, true); }
+            if (dist2(a.x, a.z, cx, cz) < 0.8 * scale && A.grab(a, g)) { held.push({ a, t: 0 }); if (list === A.people) self.au.scream(a.x, a.z, true); }
           }
           laser -= dt;
           if (laser <= 0) {
@@ -702,7 +717,7 @@ export class Disasters {
             held.splice(k, 1);
           }
         }
-        if (t > 26) { hum && hum.stop(); return false; }
+        if (t > life + 4) { hum && hum.stop(); return false; }
         return true;
       },
       dispose() { self.drop(g); hum && hum.stop(); for (const h of held) A.release(h.a, 0, 0, 0); },
@@ -1059,6 +1074,582 @@ export class Disasters {
         return true;
       },
       dispose() { siren && siren.stop(); if (bombIn && !boomed) self.drop(bomb); },
+    });
+  }
+
+  // ================= more disasters =================
+  t_asteroid(x, z) {
+    const self = this, G = this.G;
+    const rock = new THREE.Mesh(new THREE.DodecahedronGeometry(1.1, 1), std(0x2e2620, 0xff4400, 0.6));
+    const fromX = x + 14, fromZ = z - 14, H = 26;
+    let t = 0;
+    const T = 3.2;
+    this.mesh(rock);
+    this.au.whistle(x, z, T);
+    const rum = this.au.loop('ast' + Math.random(), 'rumble');
+    this.add({
+      update(dt) {
+        t += dt;
+        const k = Math.min(1, t / T);
+        rock.position.set(fromX + (x - fromX) * k, H * (1 - k) + 0.5, fromZ + (z - fromZ) * k);
+        rock.rotation.x += dt * 2;
+        rock.rotation.z += dt * 1.3;
+        if (rum) rum.set(0.2 + k * 0.6);
+        G.shakeCam(0.03 * k);
+        G.darken = Math.max(G.darken, 0.25 * k);
+        G.threat(x, z, 8 * k, 0.5);
+        for (let n = 0; n < 6; n++) self.fx.glow.spawn(rock.position.x + rand(-0.6, 0.6), rock.position.y + rand(-0.6, 0.6), rock.position.z + rand(-0.6, 0.6), rand(-0.3, 0.3), rand(0, 0.5), rand(-0.3, 0.3), rand(0.4, 0.9), 0.9, 0.1, '#ffe08a', '#ff3a10', 0.9, 0, 1);
+        if (Math.random() < 0.8) self.fx.smoke(rock.position.x, rock.position.y, rock.position.z, 1.6);
+        if (k >= 1) {
+          rum && rum.stop();
+          G.flashScreen(0.9, '#fff2d0');
+          self.blast(x, z, 3.6, 420, { fire: 0.8 });
+          self.fx.ring(x, z, 14, '#ffd9a0', 1.6);
+          self.fx.crater(x, z, 2.6);
+          self.au.boom(x, z, 2.6);
+          G.shakeCam(0.9);
+          return false;
+        }
+        return true;
+      },
+      dispose() { self.drop(rock); rum && rum.stop(); },
+    });
+  }
+
+  t_barrage(x, z) {
+    const self = this;
+    let t = 0, n = 0;
+    this.add({
+      update(dt) {
+        t += dt;
+        while (n < 12 && t > n * 0.28) {
+          n++;
+          const a = rand(0, Math.PI * 2), d = rand(0, 5);
+          self.t_missile(clamp(x + Math.cos(a) * d, -N / 2 + 1, N / 2 - 1), clamp(z + Math.sin(a) * d, -N / 2 + 1, N / 2 - 1));
+        }
+        return n < 12;
+      },
+    });
+  }
+
+  t_gas(x, z) {
+    const self = this, W = this.W;
+    let i = toTile(x), j = toTile(z), t = 0, n = 0, next = 0;
+    let di = 0, dj = 0;
+    this.add({
+      update(dt) {
+        t += dt;
+        next -= dt;
+        if (next > 0) return true;
+        next = rand(0.2, 0.4);
+        n++;
+        self.blast(tileCenter(i), tileCenter(j), 1.25, 170, { fire: 0.9, sound: n % 2 === 0 });
+        // the gas main follows the roads when it can
+        const opts = DIRS.filter(([dx, dz]) => inMap(i + dx, j + dz) && !(dx === -di && dz === -dj));
+        const roads = opts.filter(([dx, dz]) => W.isRoad(i + dx, j + dz));
+        const [dx, dz] = pick(roads.length ? roads : opts);
+        di = dx; dj = dz;
+        i += dx; j += dz;
+        return n < 18;
+      },
+    });
+  }
+
+  t_flood(x, z) {
+    const self = this, G = this.G, W = this.W, A = this.A;
+    const water = new THREE.Mesh(new THREE.PlaneGeometry(N + 0.2, N + 0.2).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0x3a8fc8, transparent: true, opacity: 0.72, roughness: 0.15, metalness: 0.1 }));
+    water.position.y = -0.1;
+    this.mesh(water);
+    const dir = rand(0, Math.PI * 2), cx = Math.cos(dir) * 0.35, cz = Math.sin(dir) * 0.35;
+    const held = new Map();
+    let t = 0;
+    const snd = this.au.loop('flood' + Math.random(), 'water');
+    this.add({
+      update(dt) {
+        t += dt;
+        const lvl = t < 5 ? -0.1 + (t / 5) * 0.5 : t < 10 ? 0.4 : Math.max(-0.12, 0.4 - ((t - 10) / 4) * 0.52);
+        water.position.y = lvl + Math.sin(t * 2) * 0.01;
+        if (snd) snd.set(lvl > 0 ? 0.45 : 0.15);
+        if (lvl > 0.05) {
+          G.threat(0, 0, N, 0.5);
+          if (Math.random() < dt * 20) self.fx.soft.spawn(rand(-N / 2, N / 2), lvl, rand(-N / 2, N / 2), cx, 0.2, cz, 1.5, 0.1, 0.3, '#ffffff', '#cfefff', 0.6, 0, 0.5);
+          for (const o of W.objs) {
+            if (!o || o.state !== 'ok') continue;
+            if (o.burning) o.burning = 0;
+            if (o.height < lvl + 0.35 && Math.random() < dt * 3) W.damage(o, o.kind === 'building' ? rand(6, 16) : 40, { fling: [cx * 3, 1, cz * 3] });
+          }
+          for (const list of [A.people, A.animals, A.vehicles]) for (const a of list) {
+            if (held.has(a) || a.state === 'inside' || a.state === 'gone' || a.state === 'grabbed') continue;
+            if (list === A.animals && a.S.water) continue;
+            if (A.grab(a, water)) held.set(a, { sp: rand(0.2, 0.5), spin: rand(-1, 1) });
+          }
+        }
+        for (const [a, h] of held) {
+          a.x = clamp(a.x + cx * h.sp * dt, -N / 2 + 0.2, N / 2 - 0.2);
+          a.z = clamp(a.z + cz * h.sp * dt, -N / 2 + 0.2, N / 2 - 0.2);
+          a.y = Math.max(W.groundY(a.x, a.z), lvl - 0.08);
+          a.tumble = [Math.sin(t * 2 + h.sp * 9) * 0.3, (a.tumble[1] || 0) + h.spin * dt];
+          if (a.yaw !== undefined) a.yaw += h.spin * dt;
+        }
+        if (t > 14) {
+          for (const a of held.keys()) A.release(a, 0, 0, 0);
+          held.clear();
+          snd && snd.stop();
+          return false;
+        }
+        return true;
+      },
+      dispose() { self.drop(water); for (const a of held.keys()) A.release(a, 0, 0, 0); snd && snd.stop(); },
+    });
+  }
+
+  t_blizzard(x, z) {
+    const self = this, G = this.G, W = this.W, A = this.A;
+    let t = 0, styled = false, tick = 0;
+    const wind = this.au.loop('blizzard' + Math.random(), 'wind');
+    this.add({
+      update(dt) {
+        t += dt;
+        const k = Math.min(1, t / 2) * Math.min(1, (16 - t) / 2);
+        G.darken = Math.max(G.darken, 0.35 * k);
+        self.fx.wind = [1.2 * k, 0.4 * k];
+        if (wind) wind.set(0.5 * k);
+        const n = Math.floor((G.lowEnd ? 6 : 14) * k);
+        for (let i = 0; i < n; i++) self.fx.soft.spawn(rand(-N / 2 - 3, N / 2), rand(3, 7), rand(-N / 2, N / 2), rand(0.5, 1.2), rand(-1.6, -0.9), rand(-0.2, 0.4), rand(3, 5), 0.07, 0.06, '#ffffff', '#f2f6ff', 0.85, 0, 0);
+        if (!styled && t > 3) { styled = true; if (W.styleKey !== 'winter') G.ui.applyStyle('winter'); }
+        tick -= dt;
+        if (tick <= 0 && t > 3) {
+          tick = 0.3;
+          for (const p of A.people) if (p.state === 'walk' && Math.random() < 0.03) { p.state = 'down'; p.t = 0; p.tumble = [-Math.PI / 2, 0]; p.getup = rand(0.8, 2); }
+          const o = W.objs[randi(0, N * N - 1)];
+          if (o && o.kind === 'building' && o.state === 'ok') { W.damage(o, rand(10, 30)); self.fx.debrisBurst(o.x, o.height, o.z, 3, ['#ffffff', '#dfe9f5'], 1, 0.06); }
+        }
+        if (t > 16) { self.fx.wind = [0, 0]; wind && wind.stop(); return false; }
+        return true;
+      },
+      dispose() { self.fx.wind = [0, 0]; wind && wind.stop(); },
+    });
+  }
+
+  t_acid(x, z) {
+    const self = this, G = this.G, W = this.W;
+    let t = 0, tick = 0;
+    const rain = this.au.loop('acid' + Math.random(), 'rain');
+    this.add({
+      update(dt) {
+        t += dt;
+        const k = Math.min(1, t / 1.5) * Math.min(1, (15 - t) / 1.5);
+        G.darken = Math.max(G.darken, 0.3 * k);
+        if (rain) rain.set(0.25 * k);
+        G.threat(0, 0, N, 0.5);
+        const n = Math.floor((G.lowEnd ? 10 : 22) * k);
+        for (let i = 0; i < n; i++) self.fx.soft.spawn(rand(-N / 2, N / 2), 6, rand(-N / 2, N / 2), 0.2, -8, 0.1, 0.75, 0.05, 0.05, '#b6ff4a', '#7fdc2a', 0.8, 0, 0);
+        tick -= dt;
+        if (tick <= 0) {
+          tick = 0.12;
+          for (let m = 0; m < 6; m++) {
+            const o = W.objs[randi(0, N * N - 1)];
+            if (!o || o.state !== 'ok') continue;
+            W.damage(o, o.kind === 'building' ? rand(5, 12) : 30);
+            self.fx.soft.spawn(o.x + rand(-0.3, 0.3), rand(0.1, Math.min(1.5, o.height)), o.z + rand(-0.3, 0.3), 0, 0.3, 0, 1.5, 0.1, 0.4, '#a6ff3a', '#d8ffb0', 0.6, 0, 0.5);
+          }
+        }
+        if (t > 15) { rain && rain.stop(); return false; }
+        return true;
+      },
+      dispose() { rain && rain.stop(); },
+    });
+  }
+
+  t_hurricane(x, z) {
+    const self = this, G = this.G, W = this.W, A = this.A;
+    const ang = rand(0, Math.PI * 2), wx = Math.cos(ang), wz = Math.sin(ang);
+    let t = 0, tick = 0;
+    const wind = this.au.loop('hurricane' + Math.random(), 'wind');
+    const rain = this.au.loop('hrain' + Math.random(), 'rain');
+    this.add({
+      update(dt) {
+        t += dt;
+        const k = Math.min(1, t / 2) * Math.min(1, (16 - t) / 2);
+        G.darken = Math.max(G.darken, 0.5 * k);
+        G.raining = true;
+        self.fx.wind = [wx * 4 * k, wz * 4 * k];
+        if (wind) wind.set(0.7 * k);
+        if (rain) rain.set(0.2 * k);
+        G.shakeCam(0.015 * k);
+        G.threat(0, 0, N, 0.5);
+        const n = Math.floor((G.lowEnd ? 8 : 18) * k);
+        for (let i = 0; i < n; i++) self.fx.soft.spawn(rand(-N / 2, N / 2) - wx * 4, rand(2, 6), rand(-N / 2, N / 2) - wz * 4, wx * 5, -6, wz * 5, 0.8, 0.05, 0.05, '#d6e6f7', '#bcd2ea', 0.6, 0, 0);
+        tick -= dt;
+        if (tick <= 0) {
+          tick = 0.1;
+          for (let m = 0; m < 5; m++) {
+            const o = W.objs[randi(0, N * N - 1)];
+            if (!o || o.state !== 'ok') continue;
+            if (o.kind === 'building') {
+              W.damage(o, rand(4, 14) * k);
+              if (Math.random() < 0.4) for (let q = 0; q < 2; q++) self.fx.addDebris(o.x, o.height, o.z, wx * rand(2, 4), rand(1, 2.5), wz * rand(2, 4), rand(0.06, 0.12), pick(o.colors), 10);
+            } else if (Math.random() < 0.5 * k) W.damage(o, 200, { fling: [wx * 5, 3, wz * 5] });
+          }
+          for (const p of A.people) if ((p.state === 'walk' || p.state === 'idle') && Math.random() < 0.02 * k) A.fling(p, wx * 2.5, 1.5, wz * 2.5);
+          for (const v of A.vehicles) if (v.state === 'drive' && !v.D.water && Math.random() < 0.006 * k) { v.state = 'fly'; v.vx = wx * 4; v.vz = wz * 4; v.vy = 2; v.spin = [rand(-4, 4), rand(-4, 4)]; }
+          for (const d of self.fx.debris) if (d.rest && Math.random() < 0.05 * k) { d.rest = false; d.vx = wx * 4; d.vz = wz * 4; d.vy = 1.5; }
+        }
+        if (t > 16) { self.fx.wind = [0, 0]; G.raining = false; wind && wind.stop(); rain && rain.stop(); return false; }
+        return true;
+      },
+      dispose() { self.fx.wind = [0, 0]; G.raining = false; wind && wind.stop(); rain && rain.stop(); },
+    });
+  }
+
+  t_sinkhole(x, z) {
+    const self = this, G = this.G, W = this.W, A = this.A;
+    const hole = new THREE.Mesh(new THREE.CircleGeometry(1, 28).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x0b0806, polygonOffset: true, polygonOffsetFactor: -3 }));
+    hole.position.set(x, 0.02, z);
+    hole.scale.setScalar(0.01);
+    this.mesh(hole);
+    const R = 2.0;
+    let t = 0;
+    const falling = [];
+    const rum = this.au.loop('sink' + Math.random(), 'rumble');
+    this.au.crumble(x, z, 1.5);
+    this.add({
+      update(dt) {
+        t += dt;
+        const r = Math.min(R, (t / 4) * R);
+        hole.scale.setScalar(Math.max(0.01, r));
+        if (rum) rum.set(t < 5 ? 0.7 : 0.2);
+        G.shakeCam(0.04);
+        G.threat(x, z, R + 2, 0.5);
+        if (Math.random() < dt * 25) { const a = rand(0, 6.28); self.fx.dust(x + Math.cos(a) * r, z + Math.sin(a) * r, 0.5, 1); }
+        for (const o of W.objsNear(x, z, r)) {
+          if (Math.hypot(o.x - x, o.z - z) > r + 0.1 || o.state !== 'ok') continue;
+          if (o.kind === 'building') W.collapse(o);
+          else W.damage(o, 999);
+        }
+        for (const list of [A.people, A.animals, A.vehicles]) for (const a of list) {
+          if (a.state === 'gone' || a.state === 'inside' || a.state === 'grabbed') continue;
+          if (dist2(a.x, a.z, x, z) < r * r && A.grab(a, hole)) { falling.push({ a, v: 0 }); if (list === A.people) self.au.scream(a.x, a.z); }
+        }
+        for (let k = falling.length - 1; k >= 0; k--) {
+          const f = falling[k];
+          f.v += dt * 5;
+          f.a.y -= f.v * dt;
+          f.a.x += (x - f.a.x) * dt * 0.8;
+          f.a.z += (z - f.a.z) * dt * 0.8;
+          f.a.tumble = [f.a.tumble[0] + dt * 4, f.a.tumble[1] + dt * 3];
+          if (f.a.y < -1.5) { A.remove(f.a); falling.splice(k, 1); }
+        }
+        if (t > 6.5) {
+          // the hole fills with water and stays as a lake
+          for (let j = toTile(z - R); j <= toTile(z + R); j++)
+            for (let i = toTile(x - R); i <= toTile(x + R); i++)
+              if (inMap(i, j) && Math.hypot(tileCenter(i) - x, tileCenter(j) - z) < R) W.setTerrain(i, j, 2);
+          W.rebuildDecor();
+          self.fx.splash(x, z, 1.5, 40);
+          self.au.splashSnd(x, z, 2);
+          rum && rum.stop();
+          return false;
+        }
+        return true;
+      },
+      dispose() { self.drop(hole); rum && rum.stop(); for (const f of falling) A.remove(f.a); },
+    });
+  }
+
+  t_laser(x, z) {
+    const self = this, G = this.G, W = this.W, A = this.A;
+    const ang = rand(0, Math.PI * 2), dx = Math.cos(ang), dz = Math.sin(ang);
+    const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 30, 12, 1, true), new THREE.MeshBasicMaterial({ color: 0xff3355, transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false }));
+    const core = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 30, 8, 1, true), new THREE.MeshBasicMaterial({ color: 0xffffff }));
+    const g = new THREE.Group();
+    g.add(beam, core);
+    this.mesh(g);
+    let t = 0;
+    const L = 7;
+    const hum = this.au.loop('laser' + Math.random(), 'ufo');
+    this.au.zap(x, z);
+    this.add({
+      update(dt) {
+        t += dt;
+        const s = -L + (t / 5) * 2 * L;
+        const px = x + dx * s, pz = z + dz * s;
+        g.position.set(px, 15, pz);
+        beam.material.opacity = 0.6 + Math.sin(t * 40) * 0.25;
+        if (hum) hum.set(0.12);
+        G.shakeCam(0.02);
+        G.threat(px, pz, 2.5, 0.5);
+        self.fx.flash(px, 0.2, pz, 1.5, 0xff4060);
+        for (let i = 0; i < 6; i++) self.fx.glow.spawn(px, 0.05, pz, rand(-1.5, 1.5), rand(0.5, 2.5), rand(-1.5, 1.5), rand(0.3, 0.6), 0.12, 0.02, '#ffffff', '#ff3355', 1, -5, 0.5);
+        if (Math.random() < dt * 10) self.fx.crater(px, pz, 0.35);
+        for (const o of W.objsNear(px, pz, 0.6)) if (Math.hypot(o.x - px, o.z - pz) < 0.7) { W.damage(o, 600 * dt, { fling: [rand(-2, 2), 3, rand(-2, 2)] }); W.ignite(o, 1); }
+        A.impulse(px, pz, 0.8, 4, 1);
+        if (t > 5) { hum && hum.stop(); self.blast(px, pz, 1.2, 120, { fire: 1 }); return false; }
+        return true;
+      },
+      dispose() { self.drop(g); hum && hum.stop(); },
+    });
+  }
+
+  t_swarm(x, z) {
+    const self = this, G = this.G, W = this.W, A = this.A;
+    let cx = x, cz = z, t = 0, tx = x, tz = z, retarget = 0;
+    const buzz = this.au.loop('swarm' + Math.random(), 'buzz');
+    this.add({
+      update(dt) {
+        t += dt;
+        retarget -= dt;
+        if (retarget <= 0) {
+          retarget = 1.5;
+          const p = A._nearestPerson({ x: cx, z: cz }, (q) => q.role === 'civ' && q.state !== 'inside', 10);
+          if (p) { tx = p.x; tz = p.z; } else { tx = rand(-N / 2, N / 2); tz = rand(-N / 2, N / 2); }
+        }
+        const d = Math.hypot(tx - cx, tz - cz) || 1;
+        cx += ((tx - cx) / d) * Math.min(d, dt * 1.6);
+        cz += ((tz - cz) / d) * Math.min(d, dt * 1.6);
+        if (buzz) buzz.set(0.12);
+        G.threat(cx, cz, 2, 0.5);
+        const n = G.lowEnd ? 10 : 24;
+        for (let i = 0; i < n; i++) {
+          const a = rand(0, 6.28), r = rand(0, 1.1);
+          self.fx.soft.spawn(cx + Math.cos(a) * r, rand(0.15, 1.2), cz + Math.sin(a) * r, rand(-1.5, 1.5), rand(-0.5, 0.5), rand(-1.5, 1.5), 0.25, 0.045, 0.045, '#1c1a14', '#3a3020', 0.95, 0, 0);
+        }
+        for (const p of A.people) if (p.role === 'civ' && (p.state === 'walk' || p.state === 'idle') && dist2(p.x, p.z, cx, cz) < 0.5 && Math.random() < dt * 0.8) { p.state = 'down'; p.t = 0; p.tumble = [-Math.PI / 2, 0]; p.getup = rand(1, 3); G.stats.hurt++; self.au.scream(p.x, p.z); }
+        for (const o of W.objsNear(cx, cz, 1)) if ((o.kind === 'tree' || o.kind === 'prop') && Math.random() < dt * 0.6) W.damage(o, 100);
+        if (t > 20) { buzz && buzz.stop(); return false; }
+        return true;
+      },
+      dispose() { buzz && buzz.stop(); },
+    });
+  }
+
+  t_aliens(x, z) {
+    for (let k = 0; k < 5; k++) this.t_ufo(clamp(x + rand(-5, 5), -N / 2 + 1, N / 2 - 1), clamp(z + rand(-5, 5), -N / 2 + 1, N / 2 - 1), 0.5, rand(14, 20));
+  }
+
+  // a flying creature or machine that circles and attacks
+  _flyer(x, z, build, opts) {
+    const self = this, G = this.G, W = this.W, A = this.A;
+    const g = build();
+    this.mesh(g);
+    let t = 0, ang = rand(0, 6.28), cool = 1.5, cx = x, cz = z;
+    const loop = opts.loop ? this.au.loop(opts.loop + Math.random(), opts.loopKind) : null;
+    this.add({
+      update(dt) {
+        t += dt;
+        const leaving = t > opts.life;
+        ang += dt * opts.turn;
+        if (Math.random() < dt * 0.2) { cx = clamp(cx + rand(-4, 4), -N / 3, N / 3); cz = clamp(cz + rand(-4, 4), -N / 3, N / 3); }
+        const R = opts.radius;
+        const px = cx + Math.cos(ang) * R, pz = cz + Math.sin(ang) * R;
+        const py = leaving ? opts.h + (t - opts.life) * 4 : Math.min(opts.h, (t / 2) * opts.h) + Math.sin(t * 1.7) * 0.25;
+        const fx = -Math.sin(ang) * Math.sign(opts.turn), fz = Math.cos(ang) * Math.sign(opts.turn);
+        g.position.set(px, py, pz);
+        g.rotation.y = Math.atan2(fx, fz);
+        if (opts.anim) opts.anim(g, t);
+        if (loop) loop.set(leaving ? 0.03 : opts.vol || 0.15);
+        G.threat(px, pz, 3, 0.5);
+        cool -= dt;
+        if (!leaving && cool <= 0 && t > 1.5) {
+          cool = rand(opts.cool[0], opts.cool[1]);
+          opts.attack(px, py, pz, fx, fz);
+        }
+        if (opts.each) opts.each(px, py, pz, fx, fz, dt, leaving);
+        return t < opts.life + 4;
+      },
+      dispose() { self.drop(g); loop && loop.stop(); },
+    });
+  }
+
+  t_dragon(x, z) {
+    const self = this, W = this.W;
+    let breathing = 0;
+    this._flyer(x, z, () => {
+      const g = new THREE.Group();
+      const red = std(0x9b1c1c), dark = std(0x5a0f0f), belly = std(0xe0a040);
+      const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.3, 1.0, 4, 8).rotateX(Math.PI / 2), red);
+      const bel = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.1, 0.9), belly);
+      bel.position.y = -0.22;
+      const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.2, 0.6, 8).rotateX(Math.PI / 3), red);
+      neck.position.set(0, 0.2, 0.75);
+      const head = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.22, 0.45), dark);
+      head.position.set(0, 0.42, 1.08);
+      head.name = 'head';
+      for (const s of [-1, 1]) {
+        const horn = new THREE.Mesh(new THREE.ConeGeometry(0.04, 0.2, 5), belly);
+        horn.position.set(s * 0.1, 0.58, 0.95);
+        horn.rotation.x = -0.5;
+        g.add(horn);
+      }
+      const tail = new THREE.Mesh(new THREE.ConeGeometry(0.2, 1.4, 8).rotateX(-Math.PI / 2), red);
+      tail.position.set(0, 0, -1.2);
+      const wingGeo = new THREE.BufferGeometry();
+      wingGeo.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0.4, 1.8, 0.1, 0, 0, 0, -0.5, 0, 0, 0.4, 0, 0, -0.5, 1.8, 0.1, 0], 3));
+      wingGeo.computeVertexNormals();
+      const wm = new THREE.MeshStandardMaterial({ color: 0x6b1414, side: THREE.DoubleSide, flatShading: true });
+      const wl = new THREE.Mesh(wingGeo, wm), wr = new THREE.Mesh(wingGeo, wm);
+      wr.scale.x = -1;
+      wl.name = 'wl'; wr.name = 'wr';
+      wl.position.x = 0.2; wr.position.x = -0.2;
+      g.add(body, bel, neck, head, tail, wl, wr);
+      g.traverse((c) => c.isMesh && (c.castShadow = true));
+      return g;
+    }, {
+      life: 24, h: 3.2, radius: 4.5, turn: 0.5, cool: [0.8, 1.8], loop: 'dragon', loopKind: 'wind', vol: 0.1,
+      anim: (g, t) => { const f = Math.sin(t * 6) * 0.6; g.getObjectByName('wl').rotation.z = f; g.getObjectByName('wr').rotation.z = -f; },
+      attack: (px, py, pz, fx, fz) => { breathing = 1.2; self.au.roar(px, pz); },
+      each: (px, py, pz, fx, fz, dt, leaving) => {
+        if (breathing <= 0 || leaving) return;
+        breathing -= dt;
+        const tx = px + fx * 2.2, tz = pz + fz * 2.2;
+        const hx = px + fx * 1.1, hy = py + 0.4, hz = pz + fz * 1.1;
+        for (let i = 0; i < 8; i++) self.fx.glow.spawn(hx, hy, hz, (tx - hx) * rand(1.2, 1.8) + rand(-0.3, 0.3), -hy * rand(1.2, 1.8), (tz - hz) * rand(1.2, 1.8) + rand(-0.3, 0.3), rand(0.4, 0.7), 0.25, 0.08, '#fff0a0', '#ff3a00', 1, 0, 0.3);
+        if (Math.random() < dt * 8) {
+          for (const o of W.objsNear(tx, tz, 0.8)) { W.ignite(o, 1); W.damage(o, 20); }
+          self.A.impulse(tx, tz, 0.8, 2.5, 1);
+          if (Math.random() < 0.3) self.fx.crater(tx, tz, 0.3);
+        }
+      },
+    });
+  }
+
+  t_heli(x, z) {
+    const self = this;
+    this._flyer(x, z, () => {
+      const g = new THREE.Group();
+      const body = std(0x3d4a35), dark = std(0x22261f), glass = std(0x7fb0d0);
+      const cab = new THREE.Mesh(new THREE.CapsuleGeometry(0.22, 0.45, 4, 8).rotateX(Math.PI / 2), body);
+      const win = new THREE.Mesh(new THREE.SphereGeometry(0.2, 10, 6, 0, Math.PI * 2, 0, Math.PI / 2).rotateX(Math.PI / 2), glass);
+      win.position.set(0, 0.04, 0.3);
+      const boom = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.08, 0.9, 6).rotateX(Math.PI / 2), body);
+      boom.position.set(0, 0.05, -0.7);
+      const fin = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.25, 0.15), body);
+      fin.position.set(0, 0.17, -1.1);
+      const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.15, 6), dark);
+      mast.position.y = 0.28;
+      const rotor = new THREE.Mesh(new THREE.BoxGeometry(1.8, 0.015, 0.08), dark);
+      rotor.position.y = 0.36;
+      rotor.name = 'rotor';
+      const rotor2 = rotor.clone();
+      rotor2.rotation.y = Math.PI / 2;
+      rotor2.name = 'rotor2';
+      for (const s of [-1, 1]) {
+        const skid = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.03, 0.7), dark);
+        skid.position.set(s * 0.18, -0.28, 0);
+        g.add(skid);
+        const pod = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 0.3, 6).rotateX(Math.PI / 2), dark);
+        pod.position.set(s * 0.3, -0.08, 0.05);
+        g.add(pod);
+      }
+      g.add(cab, win, boom, fin, mast, rotor, rotor2);
+      g.traverse((c) => c.isMesh && (c.castShadow = true));
+      return g;
+    }, {
+      life: 22, h: 2.6, radius: 3, turn: 0.45, cool: [1.2, 2.2], loop: 'heli', loopKind: 'chopper', vol: 0.18,
+      anim: (g, t) => { g.getObjectByName('rotor').rotation.y = t * 30; g.getObjectByName('rotor2').rotation.y = t * 30 + Math.PI / 2; },
+      attack: (px, py, pz, fx, fz) => {
+        const bs = [...self.W.objsNear(px, pz, 5)].filter((o) => o.kind === 'building' && o.state === 'ok');
+        const b = bs.length ? pick(bs) : null;
+        const tx = b ? b.x : px + fx * 3, tz = b ? b.z : pz + fz * 3, ty = b ? Math.min(1.2, b.height * 0.6) : 0;
+        self.projectile(px, py - 0.1, pz, tx, ty, tz, 0.6, 0.1, '#ffe08a', 0.04, () => self.blast(tx, tz, 0.8, 100, { fire: 0.7, y: ty, crater: !b }), true, true);
+        self.au.whistle(px, pz, 0.4);
+      },
+      each: (px, py, pz, fx, fz, dt, leaving) => {
+        if (leaving || Math.random() > dt * 6) return;
+        const p = self.A._nearestPerson({ x: px, z: pz }, (q) => q.role !== 'soldier' && q.state !== 'inside', 4);
+        if (p) {
+          self.fx.tracer(px, py - 0.2, pz, p.x, 0.1, p.z);
+          self.G.gunSound(px, pz);
+          if (Math.random() < 0.2) { p.state = 'down'; p.t = 0; p.tumble = [-Math.PI / 2, 0]; p.getup = rand(1.5, 4); self.G.stats.hurt++; }
+        }
+      },
+    });
+  }
+
+  t_dino(x, z) {
+    const self = this, G = this.G, W = this.W;
+    const g = new THREE.Group();
+    const green = std(0x4f7a3a), dark = std(0x34522a), teeth = std(0xf2efe0);
+    const part = (geo, mat, px, py, pz, parent = g) => { const m = new THREE.Mesh(geo, mat); m.position.set(px, py, pz); m.castShadow = true; parent.add(m); return m; };
+    part(new THREE.CapsuleGeometry(0.45, 0.9, 4, 10).rotateX(Math.PI / 2 - 0.35), green, 0, 1.45, 0);
+    const neck = new THREE.Group(); neck.position.set(0, 1.8, 0.55); g.add(neck);
+    const head = part(new THREE.BoxGeometry(0.5, 0.42, 0.75), green, 0, 0.25, 0.3, neck);
+    const jaw = part(new THREE.BoxGeometry(0.45, 0.12, 0.6), dark, 0, 0.0, 0.28, neck);
+    for (let k = 0; k < 4; k++) part(new THREE.ConeGeometry(0.03, 0.08, 4).rotateX(Math.PI), teeth, -0.15 + k * 0.1, 0.07, 0.55, neck);
+    const eye = part(new THREE.SphereGeometry(0.05, 6, 4), glowMat(0xffd020), 0.2, 0.36, 0.45, neck);
+    const eye2 = eye.clone(); eye2.position.x = -0.2; neck.add(eye2);
+    const tail = new THREE.Group(); tail.position.set(0, 1.4, -0.6); g.add(tail);
+    part(new THREE.ConeGeometry(0.35, 1.8, 8).rotateX(-Math.PI / 2 + 0.2), green, 0, 0, -0.8, tail);
+    const legs = [];
+    for (const s of [-1, 1]) {
+      const leg = new THREE.Group(); leg.position.set(s * 0.35, 1.25, -0.1); g.add(leg);
+      part(new THREE.BoxGeometry(0.3, 0.7, 0.4), green, 0, -0.3, 0, leg);
+      part(new THREE.BoxGeometry(0.2, 0.55, 0.22), dark, 0, -0.85, 0.05, leg);
+      part(new THREE.BoxGeometry(0.3, 0.1, 0.45), dark, 0, -1.15, 0.15, leg);
+      legs.push(leg);
+      part(new THREE.BoxGeometry(0.08, 0.25, 0.08), green, s * 0.25, 1.55, 0.55);
+    }
+    const SC = 1.5;
+    g.scale.setScalar(SC);
+    const ex = Math.abs(x) > Math.abs(z) ? Math.sign(x) * (N / 2 + 1.5) : x;
+    const ez = Math.abs(x) > Math.abs(z) ? z : Math.sign(z || 1) * (N / 2 + 1.5);
+    g.position.set(ex, 0, ez);
+    this.mesh(g);
+    let t = 0, phase = 0, yaw = Math.atan2(x - ex, z - ez), tx = x, tz = z, lastStep = 0, roar = 2, bite = 0;
+    this.au.roar(ex, ez);
+    this.add({
+      update(dt) {
+        t += dt;
+        const leaving = t > 34;
+        if (leaving) { tx = g.position.x + Math.sin(yaw) * 10; tz = g.position.z + Math.cos(yaw) * 10; }
+        else if (dist2(g.position.x, g.position.z, tx, tz) < 0.4) {
+          const b = pick(W.buildings());
+          if (b) { tx = b.x; tz = b.z; } else { tx = rand(-N / 2, N / 2); tz = rand(-N / 2, N / 2); }
+        }
+        const want = Math.atan2(tx - g.position.x, tz - g.position.z);
+        const dy = ((want - yaw + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
+        yaw += dy * Math.min(1, dt * 1.4);
+        g.rotation.y = yaw;
+        phase += dt * 3.4;
+        g.position.x += Math.sin(yaw) * dt * 1.1;
+        g.position.z += Math.cos(yaw) * dt * 1.1;
+        legs[0].rotation.x = Math.sin(phase) * 0.5;
+        legs[1].rotation.x = -Math.sin(phase) * 0.5;
+        tail.rotation.y = Math.sin(phase * 0.5) * 0.35;
+        g.position.y = Math.abs(Math.cos(phase)) * 0.1;
+        bite = Math.max(0, bite - dt);
+        jaw.rotation.x = bite > 0 ? 0.5 : Math.sin(t * 2) * 0.05;
+        neck.rotation.x = bite > 0 ? 0.4 : 0;
+        const step = Math.floor(phase / Math.PI);
+        if (step !== lastStep) {
+          lastStep = step;
+          const s = step % 2 ? 1 : -1;
+          const fx = g.position.x + Math.cos(yaw) * 0.35 * s * SC, fz = g.position.z - Math.sin(yaw) * 0.35 * s * SC;
+          if (Math.abs(fx) < N / 2 && Math.abs(fz) < N / 2) {
+            self.au.stomp(fx, fz);
+            G.shakeCam(0.07);
+            self.fx.dust(fx, fz, 0.6, 5);
+            for (const o of W.objsNear(fx, fz, 0.8)) if (Math.hypot(o.x - fx, o.z - fz) < 0.85) W.damage(o, 180, { fling: [rand(-2, 2), 3, rand(-2, 2)] });
+            self.A.impulse(fx, fz, 1, 3, 1);
+          }
+        }
+        const bx = g.position.x + Math.sin(yaw) * 1.3, bz = g.position.z + Math.cos(yaw) * 1.3;
+        const o = W.objAt(bx, bz);
+        if (o && o.kind === 'building' && o.state === 'ok') {
+          if (bite <= 0) { bite = 0.5; self.au.crumble(o.x, o.z, 0.6); }
+          W.damage(o, 140 * dt);
+          if (Math.random() < dt * 5) self.fx.debrisBurst(o.x, Math.min(2, o.height), o.z, 2, o.colors, 2, 0.09);
+        }
+        // tail swipe
+        const sx = g.position.x - Math.sin(yaw) * 2.2, sz = g.position.z - Math.cos(yaw) * 2.2;
+        for (const o2 of W.objsNear(sx, sz, 0.6)) if (o2.state === 'ok' && Math.random() < dt * 2) W.damage(o2, 60, { fling: [Math.cos(yaw) * 3, 2, -Math.sin(yaw) * 3] });
+        roar -= dt;
+        if (roar <= 0) { roar = rand(4, 7); self.au.roar(g.position.x, g.position.z); G.threat(g.position.x, g.position.z, 5, 2); bite = 0.8; }
+        G.threat(g.position.x, g.position.z, 3.5, 0.5);
+        if (Math.abs(g.position.x) > N / 2 + 3 || Math.abs(g.position.z) > N / 2 + 3) return !leaving;
+        return t < 48;
+      },
+      dispose() { self.drop(g); },
     });
   }
 }

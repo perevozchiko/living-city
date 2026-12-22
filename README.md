@@ -8,11 +8,11 @@
 
 Start with an empty plot or a random city. Lay roads, dig rivers and lakes (roads over water turn into bridges), put up houses, apartment blocks, skyscrapers, factories with smoking chimneys, a power plant, a hospital, a town hall, a castle, a lighthouse, wind turbines and a ferris wheel. Plant trees and flowers, then fill the streets with people, pets, farm animals, cars, buses, boats and birds. Everyone moves on their own: people stroll around and walk in and out of buildings, cars follow the roads, boats sail the river.
 
-When the city is ready, press **Done**. The game saves a picture of it and hands you 21 ways to wreck it:
+When the city is ready, press **Done**. The game saves a picture of it and hands you 35 ways to wreck it:
 
-meteor · meteor shower · missile · bomber · tank · soldiers · bandits · zombies · fire · lightning · thunderstorm · tornado · earthquake · tsunami · volcano · UFO · giant robot · mega ball · zero gravity · black hole · nuclear blast
+meteor · meteor shower · asteroid · missile · rocket barrage · bomber · helicopter · tank · soldiers · bandits · zombies · alien fleet · UFO · giant robot · dinosaur · dragon · insect swarm · fire · gas explosion · lightning · thunderstorm · hurricane · tornado · blizzard · acid rain · flood · tsunami · earthquake · sinkhole · volcano · mega ball · zero gravity · space laser · black hole · nuclear blast
 
-People and animals panic and run, cars race off, buildings shake, burn, collapse into rubble, and fire spreads from house to house. Soldiers shoot bandits and zombies, fire trucks and police cars show up with sirens.
+People and animals panic and run, cars race off, buildings shake, burn, collapse into rubble, and fire spreads from house to house. Soldiers shoot bandits and zombies, fire trucks drive to the fires and put them out, ambulances pick up the injured, police cars arrest bandits and zombies.
 
 ## Share
 
@@ -48,7 +48,7 @@ web/
   js/world.js       tiles, buildings, damage, fire, collapse
   js/models.js      low-poly model factories
   js/agents.js      people, animals, cars, boats, birds
-  js/disasters.js   the 21 destruction tools
+  js/disasters.js   the 35 destruction tools
   js/fx.js          particles, debris, shockwaves
   js/audio.js       procedural sounds
   js/citygen.js     random city generator

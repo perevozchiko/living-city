@@ -247,6 +247,31 @@ export class Audio {
   groan(x, z) {
     this._osc('sawtooth', rand(90, 130), rand(60, 80), 0.8, 0.05, x, z);
   }
+  roar(x, z) {
+    if (!this.ok) return;
+    const t = this.ctx.currentTime;
+    const o = this.ctx.createOscillator();
+    o.type = 'sawtooth';
+    o.frequency.setValueAtTime(140, t);
+    o.frequency.linearRampToValueAtTime(95, t + 0.4);
+    o.frequency.exponentialRampToValueAtTime(55, t + 1.3);
+    const f = this.ctx.createBiquadFilter();
+    f.type = 'lowpass';
+    f.frequency.value = 700;
+    const g = this.ctx.createGain();
+    this._env(g, t, 0.08, 0.35, 1.4);
+    const out = this._out(x, z);
+    o.connect(f).connect(g).connect(out);
+    o.start(t);
+    o.stop(t + 1.5);
+    const nf = this.ctx.createBiquadFilter();
+    nf.type = 'bandpass';
+    nf.frequency.value = 400;
+    const ng = this.ctx.createGain();
+    this._env(ng, t, 0.05, 0.25, 1.2);
+    this._noise(nf, t, 1.3, true);
+    nf.connect(ng).connect(out);
+  }
   zap(x, z) {
     this._osc('sawtooth', 120, 2400, 0.4, 0.06, x, z);
   }
@@ -262,13 +287,14 @@ export class Audio {
     g.connect(this.master);
     const nodes = [];
     const mk = (n) => (nodes.push(n), n);
-    if (kind === 'wind' || kind === 'rumble' || kind === 'fire' || kind === 'rain' || kind === 'water') {
+    if (kind === 'wind' || kind === 'rumble' || kind === 'fire' || kind === 'rain' || kind === 'water' || kind === 'chopper') {
       const s = mk(ctx.createBufferSource());
       s.buffer = kind === 'rumble' ? this.brown : this.noise;
       s.loop = true;
       const f = ctx.createBiquadFilter();
       f.type = kind === 'rumble' ? 'lowpass' : kind === 'fire' ? 'highpass' : 'bandpass';
-      f.frequency.value = kind === 'rumble' ? 140 : kind === 'fire' ? 1800 : kind === 'rain' ? 4000 : kind === 'water' ? 500 : 420;
+      f.frequency.value = kind === 'rumble' ? 140 : kind === 'fire' ? 1800 : kind === 'rain' ? 4000 : kind === 'water' ? 500 : kind === 'chopper' ? 300 : 420;
+      if (kind === 'chopper') f.type = 'lowpass';
       f.Q.value = kind === 'wind' ? 1.5 : 0.7;
       if (kind === 'wind' || kind === 'water') {
         const lfo = mk(ctx.createOscillator());
@@ -278,11 +304,11 @@ export class Audio {
         lfo.connect(lg).connect(f.frequency);
         lfo.start(t);
       }
-      if (kind === 'fire') {
+      if (kind === 'fire' || kind === 'chopper') {
         const am = ctx.createGain();
         const lfo = mk(ctx.createOscillator());
         lfo.type = 'square';
-        lfo.frequency.value = 13;
+        lfo.frequency.value = kind === 'chopper' ? 18 : 13;
         const lg = ctx.createGain();
         lg.gain.value = 0.4;
         lfo.connect(lg).connect(am.gain);
@@ -290,21 +316,21 @@ export class Audio {
         s.connect(f).connect(am).connect(g);
       } else s.connect(f).connect(g);
       s.start(t);
-    } else if (kind === 'siren' || kind === 'ufo' || kind === 'engine' || kind === 'police') {
+    } else if (kind === 'siren' || kind === 'ufo' || kind === 'engine' || kind === 'police' || kind === 'buzz') {
       const o = mk(ctx.createOscillator());
-      o.type = kind === 'engine' ? 'sawtooth' : kind === 'police' ? 'square' : 'sine';
-      o.frequency.value = kind === 'siren' ? 600 : kind === 'ufo' ? 520 : kind === 'police' ? 700 : 55;
+      o.type = kind === 'engine' || kind === 'buzz' ? 'sawtooth' : kind === 'police' ? 'square' : 'sine';
+      o.frequency.value = kind === 'siren' ? 600 : kind === 'ufo' ? 520 : kind === 'police' ? 700 : kind === 'buzz' ? 190 : 55;
       const lfo = mk(ctx.createOscillator());
       lfo.type = kind === 'police' ? 'square' : 'sine';
-      lfo.frequency.value = kind === 'siren' ? 0.25 : kind === 'ufo' ? 5 : kind === 'police' ? 1.6 : 7;
+      lfo.frequency.value = kind === 'siren' ? 0.25 : kind === 'ufo' ? 5 : kind === 'police' ? 1.6 : kind === 'buzz' ? 23 : 7;
       const lg = ctx.createGain();
-      lg.gain.value = kind === 'siren' ? 280 : kind === 'ufo' ? 90 : kind === 'police' ? 120 : 8;
+      lg.gain.value = kind === 'siren' ? 280 : kind === 'ufo' ? 90 : kind === 'police' ? 120 : kind === 'buzz' ? 25 : 8;
       lfo.connect(lg).connect(o.frequency);
       let out = o;
-      if (kind === 'engine' || kind === 'police') {
+      if (kind === 'engine' || kind === 'police' || kind === 'buzz') {
         const f = ctx.createBiquadFilter();
         f.type = 'lowpass';
-        f.frequency.value = kind === 'engine' ? 300 : 1500;
+        f.frequency.value = kind === 'engine' ? 300 : kind === 'buzz' ? 900 : 1500;
         o.connect(f);
         out = f;
       }

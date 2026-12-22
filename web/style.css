@@ -19,17 +19,17 @@ body { background: linear-gradient(180deg, #9fd4ff, #e9f6ff); transition: backgr
 .tb.done { background: linear-gradient(135deg, #2ecc71, #1fa85a); color: #fff; font-size: 15px; padding: 8px 16px; animation: pulse 2.4s infinite; }
 @keyframes pulse { 0%,100% { box-shadow: 0 4px 14px rgba(46,204,113,0.35); } 50% { box-shadow: 0 4px 26px rgba(46,204,113,0.8); } }
 
-#dock { position: fixed; left: 50%; transform: translateX(-50%); bottom: max(10px, env(safe-area-inset-bottom)); z-index: 10; max-width: calc(100vw - 20px); background: rgba(255,255,255,0.72); border-radius: 20px; padding: 8px; box-shadow: 0 10px 30px rgba(0,0,0,0.18); }
+#dock { position: fixed; left: 50%; transform: translateX(-50%); bottom: max(10px, env(safe-area-inset-bottom)); z-index: 10; width: min(1320px, calc(100vw - 20px)); background: rgba(255,255,255,0.72); border-radius: 20px; padding: 8px; box-shadow: 0 10px 30px rgba(0,0,0,0.18); }
 #tabs { display: flex; gap: 4px; margin-bottom: 6px; overflow-x: auto; scrollbar-width: none; }
 #tabs::-webkit-scrollbar, #tools::-webkit-scrollbar { display: none; }
 .tab { border: 0; background: transparent; padding: 6px 12px; border-radius: 10px; font: inherit; font-size: 13px; font-weight: 700; color: #59627a; cursor: pointer; white-space: nowrap; }
 .tab.on { background: #1d2330; color: #fff; }
 .tabhint { padding: 4px 10px; font-size: 13px; font-weight: 700; color: #b3261e; }
-#tools { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; padding-bottom: 2px; }
-.tool { flex: 0 0 auto; width: 74px; border: 2px solid transparent; background: rgba(255,255,255,0.9); border-radius: 14px; padding: 6px 4px 5px; cursor: pointer; display: flex; flex-direction: column; align-items: center; gap: 2px; font: inherit; color: #1d2330; transition: transform 0.1s; }
+#tools { display: flex; gap: 5px; flex-wrap: wrap; justify-content: center; max-height: 30vh; overflow-y: auto; scrollbar-width: thin; padding-bottom: 2px; }
+.tool { flex: 0 0 auto; width: 74px; border: 2px solid transparent; background: rgba(255,255,255,0.9); border-radius: 12px; padding: 4px 3px 4px; cursor: pointer; display: flex; flex-direction: column; align-items: center; gap: 2px; font: inherit; color: #1d2330; transition: transform 0.1s; }
 .tool:hover { transform: translateY(-2px); }
-.tool .ic { font-size: 24px; line-height: 28px; height: 28px; display: flex; align-items: center; }
-.tool .lb { font-size: 10.5px; font-weight: 600; text-align: center; line-height: 1.15; max-width: 68px; }
+.tool .ic { font-size: 21px; line-height: 24px; height: 24px; display: flex; align-items: center; }
+.tool .lb { font-size: 10px; font-weight: 600; text-align: center; line-height: 1.15; max-width: 72px; overflow-wrap: anywhere; hyphens: auto; }
 .tool.on { border-color: #ff7a1a; background: #fff4e8; box-shadow: 0 0 0 3px rgba(255,122,26,0.25); }
 .tool.cam { background: #eef2f7; }
 body[data-mode="destroy"] #dock { background: rgba(40,18,18,0.72); }
@@ -68,9 +68,10 @@ body[data-mode="start"] #dock, body[data-mode="start"] #actions, body[data-mode=
   .brand .name { display: none; }
   #stats span { font-size: 12px; padding: 5px 8px; }
   .tool { width: 62px; }
+  #tools { flex-wrap: nowrap; justify-content: flex-start; overflow-x: auto; overflow-y: hidden; max-height: none; }
   .tool .ic { font-size: 22px; }
   .tool .lb { font-size: 9.5px; }
-  #dock { padding: 6px; border-radius: 16px; }
+  #dock { padding: 6px; border-radius: 16px; width: calc(100vw - 12px); }
   #toast { top: auto; bottom: 150px; }
 }
 

@@ -25,11 +25,16 @@ const VEH = {
   police: { body: [0.14, 0.06, 0.28, 0.05, 0], cab: [0.12, 0.055, 0.14, 0.105, -0.02], wheels: true, speed: 1.4, col: '#f4f6f8', cabCol: '#1f3fbf' },
   fire: { body: [0.16, 0.1, 0.4, 0.08, 0], cab: [0.1, 0.03, 0.3, 0.145, -0.04], wheels: true, speed: 1.2, col: '#d62d20', cabCol: '#dddddd' },
   boat: { body: [0.16, 0.06, 0.34, 0.02, 0], cab: [0.1, 0.07, 0.12, 0.08, -0.04], wheels: false, speed: 0.35, water: true },
+  ambulance: { body: [0.15, 0.12, 0.34, 0.08, 0], cab: [0.152, 0.03, 0.22, 0.12, -0.04], wheels: true, speed: 1.3, col: '#f8f8f6', cabCol: '#e53935' },
+  garbage: { body: [0.15, 0.09, 0.13, 0.07, 0.15], cab: [0.16, 0.14, 0.27, 0.1, -0.06], wheels: true, speed: 0.6, col: '#2e8b57', cabCol: '#9aa3ab' },
+  icecream: { body: [0.15, 0.1, 0.3, 0.07, 0], cab: [0.12, 0.05, 0.12, 0.15, -0.02], wheels: true, speed: 0.55, col: '#ffc8dd', cabCol: '#ffffff' },
 };
 
 const M = new THREE.Matrix4(), L = new THREE.Matrix4(), LM = new THREE.Matrix4(), T1 = new THREE.Matrix4(), R1 = new THREE.Matrix4(), S1 = new THREE.Matrix4();
 const Q = new THREE.Quaternion(), Q2 = new THREE.Quaternion(), E = new THREE.Euler(), V = new THREE.Vector3(), S = new THREE.Vector3(), C = new THREE.Color();
 const ZERO = new THREE.Matrix4().makeScale(0, 0, 0);
+const PREV = new Int32Array(N * N), QUEUE = new Int32Array(N * N), SEEN = new Uint32Array(N * N);
+let STAMP = 1, VID = 0;
 const UP = new THREE.Vector3(0, 1, 0);
 
 function local(tx, ty, tz, rx, sx, sy, sz, drop) {
@@ -111,7 +116,7 @@ export class Agents {
       x: s[0], z: s[1], y: 0, vx: 0, vy: 0, vz: 0, yaw: rand(0, 6.28), tx: s[0], tz: s[1],
       state: 'idle', t: rand(0, 2), phase: rand(0, 6), speed: rand(0.22, 0.34), panic: 0, role,
       skin: pick(SKIN), shirt: pick(SHIRT), pants: pick(PANTS), size: rand(0.85, 1.1), check: rand(0, 0.5),
-      tumble: [0, 0], spin: [0, 0], cool: rand(0, 1), hp: 1,
+      tumble: [0, 0], spin: [0, 0], cool: rand(0, 1), hp: 1, ox: rand(-0.28, 0.28), oz: rand(-0.28, 0.28),
     };
     if (Math.random() < 0.15) p.size *= 0.7; // kids
     this.setRole(p, role);
@@ -129,7 +134,7 @@ export class Agents {
     const S0 = SPECIES[sp];
     const s = opts.exact ? [x, z] : this._freeSpot(x, z, 1.2, S0.water);
     if (!s) return null;
-    const a = { sp, S: S0, x: s[0], z: s[1], y: 0, vx: 0, vy: 0, vz: 0, yaw: rand(0, 6.28), tx: s[0], tz: s[1], state: 'idle', t: rand(0, 3), phase: rand(0, 6), col: pick(S0.cols), panic: 0, check: rand(0, 0.5), tumble: [0, 0], spin: [0, 0], size: rand(0.85, 1.15) };
+    const a = { sp, S: S0, x: s[0], z: s[1], y: 0, vx: 0, vy: 0, vz: 0, yaw: rand(0, 6.28), tx: s[0], tz: s[1], state: 'idle', t: rand(0, 3), phase: rand(0, 6), col: pick(S0.cols), panic: 0, check: rand(0, 0.5), tumble: [0, 0], spin: [0, 0], size: rand(0.85, 1.15), ox: rand(-0.3, 0.3), oz: rand(-0.3, 0.3) };
     this.animals.push(a);
     return a;
   }
@@ -140,9 +145,10 @@ export class Agents {
     if (!ok) return null;
     const v = {
       kind, D, i, j, di: 1, dj: 0, prog: rand(0, 0.8), x: tileCenter(i), z: tileCenter(j), y: 0, yaw: 0,
-      speed: D.speed * rand(0.8, 1.15), state: 'drive', hp: kind === 'bus' || kind === 'truck' || kind === 'fire' ? 60 : 35,
+      id: ++VID, speed: D.speed * rand(0.8, 1.15), state: 'drive', hp: kind === 'bus' || kind === 'truck' || kind === 'fire' ? 60 : 35,
+      mission: kind === 'police' || kind === 'fire' || kind === 'ambulance', missT: rand(0, 2), stopCount: randi(2, 6), passengers: randi(0, 4), boarding: 0,
       col: D.col || pick(CAR_COLS), cab: D.cabCol || (kind === 'boat' ? '#ffffff' : '#30343a'),
-      off: [0, 0], vx: 0, vy: 0, vz: 0, spin: [0, 0], tumble: [0, 0], stuck: 0, t: 0, light: kind === 'police' || kind === 'fire',
+      off: [0, 0], vx: 0, vy: 0, vz: 0, spin: [0, 0], tumble: [0, 0], stuck: 0, t: 0, light: kind === 'police' || kind === 'fire' || kind === 'ambulance',
     };
     if (kind === 'boat') v.col = pick(['#ffffff', '#f4f1ea', '#e74c3c', '#2980b9']);
     if (kind === 'bus') v.col = pick(['#f1c40f', '#e74c3c', '#2e86de', '#27ae60']);
@@ -167,8 +173,9 @@ export class Agents {
   _vehOk(v, i, j) {
     return v.D.water ? this.world.isWater(i, j) : this.world.isRoad(i, j);
   }
-  _pickDir(v, any = false) {
-    const opts = DIRS.filter(([dx, dz]) => this._vehOk(v, v.i + dx, v.j + dz) && (any || !(dx === -v.di && dz === -v.dj)));
+  _pickDir(v, any = false, avoidCurrent = false) {
+    const opts = DIRS.filter(([dx, dz]) => this._vehOk(v, v.i + dx, v.j + dz) && (any || !(dx === -v.di && dz === -v.dj)) && !(avoidCurrent && dx === v.di && dz === v.dj));
+    if (avoidCurrent && !opts.length) return false;
     if (opts.length) {
       const [dx, dz] = pick(opts);
       v.di = dx;
@@ -179,18 +186,6 @@ export class Agents {
       v.di = -v.di;
       v.dj = -v.dj;
       return true;
-    }
-    return false;
-  }
-  _newTarget(a, r = 2.5) {
-    for (let k = 0; k < 6; k++) {
-      const tx = a.x + rand(-r, r), tz = a.z + rand(-r, r);
-      const i = toTile(tx), j = toTile(tz);
-      if (a.S && a.S.water ? this.world.isWater(i, j) : this.world.isWalkable(i, j)) {
-        a.tx = tx;
-        a.tz = tz;
-        return true;
-      }
     }
     return false;
   }
@@ -230,16 +225,6 @@ export class Agents {
     }
     return best;
   }
-  _flee(a, th) {
-    let dx = a.x - th.x, dz = a.z - th.z;
-    const d = Math.hypot(dx, dz) || 1;
-    dx /= d; dz /= d;
-    const ang = Math.atan2(dz, dx) + rand(-0.6, 0.6);
-    const L2 = rand(2, 3.5);
-    a.tx = clamp(a.x + Math.cos(ang) * L2, -N / 2 + 0.3, N / 2 - 0.3);
-    a.tz = clamp(a.z + Math.sin(ang) * L2, -N / 2 + 0.3, N / 2 - 0.3);
-  }
-
   // throw someone/something through the air
   fling(a, vx, vy, vz) {
     if (a.state === 'inside' || a.state === 'gone') return;
@@ -340,13 +325,13 @@ export class Agents {
       if (p.state === 'fly') { this._ballistic(p, dt, true); continue; }
       if (p.state === 'down') {
         p.t += dt;
-        if (p.getup && p.t > p.getup) { p.state = 'walk'; p.panic = 1; p.tumble = [0, 0]; this._newTarget(p, 3); }
+        if (p.getup && p.t > p.getup) { p.state = 'walk'; p.tumble = [0, 0]; this._newTarget(p, 3); }
         else if (p.t > 9) { G.fx.puff(p.x, 0.05, p.z, '#dddddd'); p.state = 'gone'; }
         continue;
       }
       if (p.state === 'swim') {
         p.y = -0.12 + Math.sin(time * 4 + p.phase) * 0.01;
-        if (this._step(p, 0.25, dt) === true || W.isWalkable(toTile(p.x), toTile(p.z))) { p.state = 'walk'; p.y = 0; }
+        if (W.isWalkable(toTile(p.x), toTile(p.z))) { p.y = 0; this._newTarget(p, 3); }
         else if (W.isWater(toTile(p.x), toTile(p.z))) {
           // paddle toward the nearest land tile
           if (Math.random() < dt) {
@@ -361,10 +346,12 @@ export class Agents {
       if (p.state === 'inside') {
         p.t -= dt;
         if (p.t <= 0) {
-          p.state = 'walk';
           if (p.home) p.home.occupants = Math.max(0, p.home.occupants - 1);
+          if (p.exitX !== undefined) { p.x = p.exitX; p.z = p.exitZ; }
           p.home = null;
-          this._newTarget(p, 2);
+          p.state = 'idle';
+          p.t = 0;
+          this._newTarget(p, 4);
         }
         continue;
       }
@@ -375,10 +362,11 @@ export class Agents {
         const th = this._nearestThreat(p.x, p.z);
         if (th) {
           if (p.panic < 0.3) { G.audio.scream(p.x, p.z); }
+          const fresh = p.panic < 0.5 || !p.fleeing || p.state !== 'walk';
           p.panic = 1;
           p.door = null;
-          this._flee(p, th);
-          p.state = 'walk';
+          p.board = null;
+          if (fresh) { p.check = 0.9; this._flee(p, th); }
         }
       }
       if (p.panic > 0) p.panic = Math.max(0, p.panic - dt * 0.12);
@@ -407,9 +395,9 @@ export class Agents {
         const th = this._nearestThreat(a.x, a.z);
         if (th) {
           if (a.panic < 0.3 && Math.random() < 0.3) G.audio.animal(a.sp, a.x, a.z);
+          const fresh = a.panic < 0.5 || a.state !== 'walk';
           a.panic = 1;
-          this._flee(a, th);
-          a.state = 'walk';
+          if (fresh) { a.check = 1; this._flee(a, th); }
         }
       }
       if (a.panic > 0) a.panic = Math.max(0, a.panic - dt * 0.15);
@@ -417,13 +405,13 @@ export class Agents {
       if (water) a.y = -0.075 + Math.sin(time * 2 + a.phase) * 0.006;
       if (a.state === 'idle') {
         a.t -= dt;
-        if (a.t <= 0) { a.state = 'walk'; if (!this._newTarget(a, water ? 1.5 : 2)) a.t = 1; }
+        if (a.t <= 0) this._newTarget(a, water ? 2 : 2.5);
       } else {
         const sp = a.S.speed * (a.panic > 0.2 ? 4 : 1);
-        const r = this._step(a, sp, dt, water);
+        const r = this._follow(a, sp, dt, water);
         if (r === true || r === 'blocked') {
-          if (a.panic > 0.2) this._newTarget(a, 2);
-          else { a.state = 'idle'; a.t = rand(1, 5); if (Math.random() < 0.03) G.audio.animal(a.sp, a.x, a.z); }
+          if (a.panic > 0.2 || r === 'blocked') this._newTarget(a, 2.5);
+          else { a.state = 'idle'; a.t = rand(1, 4); if (Math.random() < 0.03) G.audio.animal(a.sp, a.x, a.z); }
         }
       }
     }
@@ -452,42 +440,191 @@ export class Agents {
     this._draw(time);
   }
 
-  _civ(p, dt) {
+  // ---------- path finding (breadth-first search over the tile grid) ----------
+  _bfs(si, sj, ok, goal, maxN = 700) {
+    if (!inMap(si, sj)) return null;
+    STAMP++;
+    let h = 0, t = 0;
+    const s = idx(si, sj);
+    QUEUE[t++] = s;
+    SEEN[s] = STAMP;
+    PREV[s] = -1;
+    const off = (Math.random() * 4) | 0;
+    while (h < t && h < maxN) {
+      const k = QUEUE[h++];
+      const i = k % N, j = (k / N) | 0;
+      if (k !== s && goal(i, j)) {
+        const path = [];
+        for (let c = k; c !== s && c !== -1; c = PREV[c]) path.push([c % N, (c / N) | 0]);
+        return path.reverse();
+      }
+      for (let d = 0; d < 4; d++) {
+        const [dx, dz] = DIRS[(d + off) & 3];
+        const ni = i + dx, nj = j + dz;
+        if (!inMap(ni, nj)) continue;
+        const nk = idx(ni, nj);
+        if (SEEN[nk] === STAMP) continue;
+        SEEN[nk] = STAMP;
+        if (!ok(ni, nj) && !goal(ni, nj)) continue;
+        PREV[nk] = k;
+        QUEUE[t++] = nk;
+      }
+    }
+    return null;
+  }
+  _okFn(a) {
     const W = this.world;
+    return a.S && a.S.water ? (i, j) => W.isWater(i, j) : (i, j) => W.isWalkable(i, j);
+  }
+  // follow a path of tiles, then walk to the final point (fx, fz)
+  _go(a, path, fx, fz) {
+    a.path = path;
+    a.pi = 0;
+    a.fx = fx;
+    a.fz = fz;
+    a.moveT = 0;
+    a.lastX = a.x;
+    a.lastZ = a.z;
+    a.state = 'walk';
+    this._wp(a);
+  }
+  _wp(a) {
+    if (a.path && a.pi < a.path.length) {
+      const [i, j] = a.path[a.pi];
+      a.tx = tileCenter(i) + a.ox;
+      a.tz = tileCenter(j) + a.oz;
+    } else {
+      a.tx = a.fx;
+      a.tz = a.fz;
+    }
+  }
+  // returns true on arrival, 'blocked' when stuck, false while walking
+  _follow(a, sp, dt, water = false) {
+    const r = this._step(a, sp, dt, water);
+    if (r === true) {
+      if (a.path && a.pi < a.path.length) {
+        a.pi++;
+        this._wp(a);
+        return false;
+      }
+      return true;
+    }
+    a.moveT = (a.moveT || 0) + dt;
+    if (a.moveT > 1.2) {
+      const d = Math.hypot(a.x - a.lastX, a.z - a.lastZ);
+      a.moveT = 0;
+      a.lastX = a.x;
+      a.lastZ = a.z;
+      if (d < sp * 0.25) return 'blocked';
+    }
+    return r;
+  }
+  // pick a random reachable spot within r tiles and walk there
+  _newTarget(a, r = 3) {
+    const si = toTile(a.x), sj = toTile(a.z);
+    const ok = this._okFn(a);
+    const R = Math.max(2, Math.round(r * 1.6));
+    for (let k = 0; k < 4; k++) {
+      const ti = si + randi(-R, R), tj = sj + randi(-R, R);
+      if ((ti === si && tj === sj) || !inMap(ti, tj) || !ok(ti, tj)) continue;
+      const path = this._bfs(si, sj, ok, (i, j) => i === ti && j === tj, 500);
+      if (path) {
+        const last = path.pop();
+        this._go(a, path, tileCenter(last[0]) + rand(-0.3, 0.3), tileCenter(last[1]) + rand(-0.3, 0.3));
+        return true;
+      }
+    }
+    a.state = 'idle';
+    a.t = rand(0.5, 1.5);
+    return false;
+  }
+  _flee(a, th) {
+    const si = toTile(a.x), sj = toTile(a.z);
+    const R = th.r * 1.9;
+    const tx = th.x, tz = th.z;
+    const path = this._bfs(si, sj, this._okFn(a), (i, j) => this._okFn(a)(i, j) && Math.hypot(tileCenter(i) - tx, tileCenter(j) - tz) > R, 900);
+    if (path && path.length) {
+      const last = path.pop();
+      this._go(a, path, tileCenter(last[0]) + rand(-0.3, 0.3), tileCenter(last[1]) + rand(-0.3, 0.3));
+    } else this._newTarget(a, 3);
+    a.fleeing = true;
+  }
+  // walk toward a (possibly moving) target, finding a way around buildings
+  _chase(a, tx, tz, sp, dt, enterTile = null) {
+    a.repath = (a.repath || 0) - dt;
+    if (a.repath <= 0 || !a.path) {
+      a.repath = 1;
+      const ti = toTile(tx), tj = toTile(tz);
+      const si = toTile(a.x), sj = toTile(a.z);
+      if (si === ti && sj === tj) this._go(a, [], tx, tz);
+      else {
+        const ok = this._okFn(a);
+        const path = this._bfs(si, sj, ok, (i, j) => i === ti && j === tj, 900);
+        if (path) {
+          path.pop();
+          this._go(a, path, tx, tz);
+        } else this._go(a, [], tx, tz);
+      }
+    }
+    a.fx = tx;
+    a.fz = tz;
+    if (a.pi >= (a.path ? a.path.length : 0)) { a.tx = tx; a.tz = tz; }
+    const r = this._follow(a, sp, dt);
+    if (r === 'blocked') a.repath = 0;
+    return r;
+  }
+
+  _civ(p, dt) {
+    const W = this.world, G = this.G;
+    // boarding a bus
+    if (p.board) {
+      const v = p.board;
+      if (v.state !== 'stop' || p.panic > 0.2) { p.board = null; this._newTarget(p, 2); return; }
+      p.tx = v.x; p.tz = v.z;
+      const r = this._step(p, p.speed * 1.4, dt);
+      if (r === true || dist2(p.x, p.z, v.x, v.z) < 0.03) { v.passengers = (v.passengers || 0) + 1; p.state = 'gone'; }
+      return;
+    }
     if (p.state === 'idle') {
       p.t -= dt;
-      if (p.t <= 0) {
-        p.state = 'walk';
-        // sometimes visit a building
-        if (Math.random() < 0.3 && this.G.mode === 'build') {
-          let best = null;
-          for (const o of W.objsNear(p.x, p.z, 3)) if (o.door && o.state === 'ok' && Math.random() < 0.5) { best = o; break; }
-          if (best) {
-            p.door = best;
-            const dx = p.x - best.x, dz = p.z - best.z, d = Math.hypot(dx, dz) || 1;
-            p.tx = best.x + (dx / d) * 0.3;
-            p.tz = best.z + (dz / d) * 0.3;
+      if (p.t > 0) return;
+      // visit a building, often
+      if (Math.random() < 0.55 && p.panic < 0.2 && G.mode !== 'start') {
+        const bs = [];
+        for (const o of W.objsNear(p.x, p.z, 4)) if (o.door && o.state === 'ok') bs.push(o);
+        const b = bs.length ? pick(bs) : null;
+        if (b) {
+          const si = toTile(p.x), sj = toTile(p.z);
+          const path = this._bfs(si, sj, this._okFn(p), (i, j) => i === b.i && j === b.j, 900);
+          if (path && path.length) {
+            path.pop();
+            const prev = path.length ? path[path.length - 1] : [si, sj];
+            const dx = tileCenter(prev[0]) - b.x, dz = tileCenter(prev[1]) - b.z;
+            p.door = b;
+            p.exitX = b.x + dx * 0.55;
+            p.exitZ = b.z + dz * 0.55;
+            this._go(p, path, b.x + dx * 0.25, b.z + dz * 0.25);
             return;
           }
         }
-        if (!this._newTarget(p)) p.t = 1;
       }
+      this._newTarget(p, 2.5);
       return;
     }
     const sp = p.speed * (p.panic > 0.2 ? 3.6 : 1) * (p.size < 0.8 ? 0.9 : 1);
-    const r = this._step(p, sp, dt);
+    const r = this._follow(p, sp, dt);
     if (r === true) {
       if (p.door && p.door.state === 'ok' && p.panic < 0.2) {
         p.state = 'inside';
         p.home = p.door;
         p.door.occupants++;
-        p.t = rand(3, 12);
+        p.t = rand(4, 14);
         p.door = null;
       } else if (p.panic > 0.2) this._newTarget(p, 3);
-      else { p.state = 'idle'; p.t = rand(0.5, 4); p.door = null; }
+      else { p.state = 'idle'; p.t = rand(0.3, 2.5); p.door = null; p.fleeing = false; }
     } else if (r === 'blocked') {
       p.door = null;
-      if (!this._newTarget(p, 2)) { p.state = 'idle'; p.t = 0.5; }
+      this._newTarget(p, 3);
     }
   }
 
@@ -507,44 +644,45 @@ export class Agents {
     if (p.cool <= 0) {
       p.cool = 0.5;
       G.threat(p.x, p.z, 0.9, 0.6);
-      p.prey = this._nearestPerson(p, (q) => q.role === 'civ', 5);
+      p.prey = this._nearestPerson(p, (q) => q.role === 'civ', 6);
       if (Math.random() < 0.05) G.audio.groan(p.x, p.z);
     }
+    p.state = 'walk';
     if (p.prey && p.prey.state !== 'gone' && p.prey.role === 'civ') {
-      p.tx = p.prey.x; p.tz = p.prey.z;
+      this._chase(p, p.prey.x, p.prey.z, p.speed * 1.6, dt);
       if (dist2(p.x, p.z, p.prey.x, p.prey.z) < 0.02) {
         this.setRole(p.prey, 'zombie');
         p.prey.state = 'walk';
+        p.prey.path = null;
         G.fx.puff(p.prey.x, 0.1, p.prey.z, '#8fd16a');
         G.audio.groan(p.x, p.z);
         p.prey = null;
       }
-    } else if (p.state === 'idle' || Math.random() < dt * 0.3) this._newTarget(p, 2);
-    p.state = 'walk';
-    if (this._step(p, p.speed * (p.prey ? 1.6 : 1), dt) === 'blocked') this._newTarget(p, 2);
+    } else {
+      const r = this._follow(p, p.speed, dt);
+      if (r !== false) this._newTarget(p, 3);
+    }
   }
 
   _soldier(p, dt) {
     const G = this.G, W = this.world;
     p.cool -= dt;
     p.state = 'walk';
-    if (!p.target || p.target.dead || (p.target.state && p.target.state !== 'ok' && !p.target.role) || (p.target.role && (p.target.state === 'gone' || p.target.state === 'down'))) {
-      p.target = this._nearestPerson(p, (q) => q.role === 'bandit' || q.role === 'zombie', 6);
+    const bad = (t) => !t || t.dead || (t.role ? t.state === 'gone' || t.state === 'down' || t.role === 'civ' : t.state !== 'ok');
+    if (bad(p.target)) {
+      p.target = this._nearestPerson(p, (q) => q.role === 'bandit' || q.role === 'zombie', 7);
       if (!p.target) {
         let best = null, bd = 1e9;
         for (const o of W.objsNear(p.x, p.z, 7)) if (o.kind === 'building' && o.state === 'ok') { const d = dist2(p.x, p.z, o.x, o.z); if (d < bd) { bd = d; best = o; } }
         p.target = best;
       }
-      if (!p.target) { if (Math.random() < dt) this._newTarget(p, 3); this._step(p, p.speed, dt); return; }
+      if (!p.target) { const r = this._follow(p, p.speed, dt); if (r !== false) this._newTarget(p, 4); return; }
     }
     const t = p.target;
     const d = Math.hypot(t.x - p.x, t.z - p.z);
     const range = t.role ? 2.2 : 1.8;
-    if (d > range) {
-      p.tx = t.x; p.tz = t.z;
-      if (this._step(p, p.speed * 1.3, dt) === 'blocked') this._newTarget(p, 1);
-      return;
-    }
+    if (d > range) { this._chase(p, t.x, t.z, p.speed * 1.3, dt); return; }
+    p.path = null;
     p.yaw = Math.atan2(t.x - p.x, t.z - p.z);
     p.aim = 1;
     if (p.cool <= 0) {
@@ -558,9 +696,7 @@ export class Agents {
       } else {
         W.damage(t, 3);
         G.fx.sparks(t.x + rand(-0.3, 0.3), ty, t.z + rand(-0.3, 0.3), 3);
-        if (Math.random() < 0.05) {
-          G.disasters.grenade(p.x, p.z, t.x, t.z);
-        }
+        if (Math.random() < 0.05) G.disasters.grenade(p.x, p.z, t.x, t.z);
       }
     }
   }
@@ -570,7 +706,8 @@ export class Agents {
     p.cool -= dt;
     p.state = 'walk';
     if (p.cool < -0.5 && Math.random() < dt * 2) G.threat(p.x, p.z, 0.8, 0.8);
-    if (!p.target || p.target.dead || p.target.wreck || (p.target.state && p.target.state !== 'ok' && p.target.state !== 'drive' && p.target.state !== 'park')) {
+    const t0 = p.target;
+    if (!t0 || t0.dead || t0.wreck || t0.state === 'gone' || (t0.kind === 'building' && t0.state !== 'ok')) {
       p.target = null;
       if (Math.random() < 0.55) {
         let best = null, bd = 49;
@@ -579,32 +716,30 @@ export class Agents {
       }
       if (!p.target) {
         const list = [...W.objsNear(p.x, p.z, 5)].filter((o) => o.kind === 'building' && o.state === 'ok' && !o.burning);
-        p.target = pick(list.length ? list : [null]);
+        p.target = list.length ? pick(list) : null;
       }
-      if (!p.target) { this._newTarget(p, 3); }
+      if (!p.target) { const r = this._follow(p, p.speed, dt); if (r !== false) this._newTarget(p, 4); return; }
     }
     const t = p.target;
-    if (t) { p.tx = t.x; p.tz = t.z; }
-    const r = this._step(p, p.speed * 1.2, dt);
-    if (t && Math.hypot(t.x - p.x, t.z - p.z) < (t.kind === 'building' ? 0.75 : 0.25)) {
-      if (p.cool > 0) return;
-      p.cool = rand(1.2, 2.2);
-      if (t.kind === 'building') {
-        G.disasters.molotov(p.x, p.z, t);
-        G.fx.glass(t.x, 0.25, t.z);
-        G.audio.glassBreak(t.x, t.z);
-        W.damage(t, 10);
-      } else {
-        t.hp -= 18;
-        G.fx.glass(t.x, 0.1, t.z);
-        G.audio.glassBreak(t.x, t.z);
-        G.audio.carAlarm(t.x, t.z);
-        t.state = 'park';
-        if (t.hp <= 0 || Math.random() < 0.3) this.wreck(t);
-      }
-      G.threat(p.x, p.z, 1.3, 1.5);
-      p.target = null;
-    } else if (r === 'blocked' || r === true) this._newTarget(p, 2);
+    const reach = t.kind === 'building' ? 0.8 : 0.25;
+    if (Math.hypot(t.x - p.x, t.z - p.z) > reach) { this._chase(p, t.x, t.z, p.speed * 1.2, dt); return; }
+    if (p.cool > 0) return;
+    p.cool = rand(1.2, 2.2);
+    if (t.kind === 'building') {
+      G.disasters.molotov(p.x, p.z, t);
+      G.fx.glass(t.x, 0.25, t.z);
+      G.audio.glassBreak(t.x, t.z);
+      W.damage(t, 10);
+    } else {
+      t.hp -= 18;
+      G.fx.glass(t.x, 0.1, t.z);
+      G.audio.glassBreak(t.x, t.z);
+      G.audio.carAlarm(t.x, t.z);
+      if (t.state === 'drive') t.state = 'park';
+      if (t.hp <= 0 || Math.random() < 0.3) this.wreck(t);
+    }
+    G.threat(p.x, p.z, 1.3, 1.5);
+    p.target = null;
   }
 
   _ballistic(a, dt, person) {
@@ -668,48 +803,191 @@ export class Agents {
         }
         continue;
       }
+      if (v.state === 'work') { this._work(v, dt); this._place(v, dt, time); continue; }
+      if (v.state === 'stop') {
+        v.stopT -= dt;
+        this._busStop(v, dt);
+        if (v.stopT <= 0) v.state = 'drive';
+        this._place(v, dt, time);
+        continue;
+      }
       if (v.state !== 'drive') continue;
       // still on a road?
       if (!this._vehOk(v, v.i, v.j)) { v.state = 'park'; continue; }
+      if (v.mission) {
+        v.missT -= dt;
+        if (v.missT <= 0) { v.missT = 2.5; if (!v.path) this._plan(v); }
+      }
       if (!this._vehOk(v, v.i + v.di, v.j + v.dj)) {
+        v.path = null;
         if (!this._pickDir(v, false)) { v.state = 'park'; continue; }
       }
-      // keep distance to the car in front
-      let block = false;
-      if (!v.D.water)
-        for (const u of this.vehicles) {
-          if (u === v || u.state === 'gone') continue;
-          const dx = u.x - v.x, dz = u.z - v.z;
-          const ahead = dx * v.di + dz * v.dj;
-          if (ahead > 0 && ahead < 0.34 && Math.abs(dx * v.dj - dz * v.di) < 0.12) { block = true; break; }
-        }
-      if (block) { v.stuck += dt; if (v.stuck < 2.5) continue; } else v.stuck = 0;
-      const panic = G.mode === 'destroy' ? 1.6 : 1;
-      v.prog += v.speed * panic * dt;
+      // don't drive into anything in front (also across junctions)
+      if (!v.D.water && this._blocked(v)) {
+        v.stuck += dt;
+        if (v.stuck > 3 && v.prog < 0.15 && this._pickDir(v, false, true)) { v.stuck = 0; v.path = null; }
+        if (v.stuck < 7) { this._place(v, dt, time); continue; }
+      } else v.stuck = 0;
+      const fast = (G.mode === 'destroy' ? 1.5 : 1) * (v.target ? 1.4 : 1);
+      v.prog += v.speed * fast * dt;
       if (v.prog >= 1) {
         v.prog -= 1;
         v.i += v.di; v.j += v.dj;
-        const pdi = v.di, pdj = v.dj;
-        this._pickDir(v, false);
-        v.turn = pdi !== v.di || pdj !== v.dj ? 1 : 0;
+        let chosen = false;
+        if (v.path) {
+          if (!v.path.length) {
+            v.path = null;
+            if (v.target) { v.state = 'work'; v.workT = 0; v.prog = 0; chosen = true; }
+          } else {
+            const [ni, nj] = v.path.shift();
+            if (Math.abs(ni - v.i) + Math.abs(nj - v.j) === 1 && this._vehOk(v, ni, nj)) { v.di = ni - v.i; v.dj = nj - v.j; chosen = true; }
+            else v.path = null;
+          }
+        }
+        if (!chosen) this._pickDir(v, false);
+        if (v.kind === 'bus' && v.state === 'drive' && --v.stopCount <= 0) {
+          v.stopCount = randi(3, 7);
+          v.state = 'stop';
+          v.stopT = 2.6;
+          v.prog = 0;
+          v.unload = true;
+        }
         if (Math.random() < 0.01 && !v.D.water) G.audio.honk(v.x, v.z);
       }
-      const lane = v.D.water ? 0 : 0.15;
-      const tx = -v.dj * lane, tz = v.di * lane;
-      v.off[0] += (tx - v.off[0]) * Math.min(1, dt * 6);
-      v.off[1] += (tz - v.off[1]) * Math.min(1, dt * 6);
-      v.x = tileCenter(v.i) + v.di * v.prog + v.off[0];
-      v.z = tileCenter(v.j) + v.dj * v.prog + v.off[1];
-      const gy = v.D.water ? -0.075 + Math.sin(time * 2 + v.i) * 0.008 : W.groundY(v.x, v.z);
-      v.y = gy;
-      const ty = Math.atan2(v.di, v.dj);
-      let dy = ty - v.yaw;
-      while (dy > Math.PI) dy -= Math.PI * 2;
-      while (dy < -Math.PI) dy += Math.PI * 2;
-      v.yaw += dy * Math.min(1, dt * 8);
-      if (v.D.water && Math.random() < dt * 3) G.fx.soft.spawn(v.x - Math.sin(v.yaw) * 0.18, -0.06, v.z - Math.cos(v.yaw) * 0.18, 0, 0.02, 0, 1.2, 0.05, 0.2, '#ffffff', '#cfefff', 0.5, 0, 1);
+      this._place(v, dt, time);
     }
     this.vehicles = this.vehicles.filter((v) => v.state !== 'gone');
+  }
+
+  _place(v, dt, time) {
+    const G = this.G, W = this.world;
+    const lane = v.D.water ? 0 : 0.15;
+    const tx = -v.dj * lane, tz = v.di * lane;
+    v.off[0] += (tx - v.off[0]) * Math.min(1, dt * 6);
+    v.off[1] += (tz - v.off[1]) * Math.min(1, dt * 6);
+    v.x = tileCenter(v.i) + v.di * v.prog + v.off[0];
+    v.z = tileCenter(v.j) + v.dj * v.prog + v.off[1];
+    v.y = v.D.water ? -0.075 + Math.sin(time * 2 + v.i) * 0.008 : W.groundY(v.x, v.z);
+    const ty = Math.atan2(v.di, v.dj);
+    let dy = ty - v.yaw;
+    while (dy > Math.PI) dy -= Math.PI * 2;
+    while (dy < -Math.PI) dy += Math.PI * 2;
+    v.yaw += dy * Math.min(1, dt * 8);
+    if (v.D.water && v.state === 'drive' && Math.random() < dt * 3) G.fx.soft.spawn(v.x - Math.sin(v.yaw) * 0.18, -0.06, v.z - Math.cos(v.yaw) * 0.18, 0, 0.02, 0, 1.2, 0.05, 0.2, '#ffffff', '#cfefff', 0.5, 0, 1);
+  }
+
+  // is there a vehicle right in front of v? Crossing cars give way by id, so two cars never wait for each other
+  _blocked(v) {
+    const fx = v.di, fz = v.dj;
+    for (const u of this.vehicles) {
+      if (u === v || u.state === 'gone' || u.state === 'fly' || u.state === 'grabbed' || u.D.water) continue;
+      const dx = u.x - v.x, dz = u.z - v.z;
+      const ahead = dx * fx + dz * fz;
+      if (ahead <= 0.02 || ahead > 0.4) continue;
+      if (Math.abs(dx * fz - dz * fx) > 0.17) continue;
+      if (u.state === 'drive' && (u.di !== v.di || u.dj !== v.dj)) {
+        // u is crossing; if v is also in u's way, the lower id goes first
+        const a2 = -dx * u.di - dz * u.dj;
+        if (a2 > 0.02 && a2 < 0.4 && Math.abs(-dx * u.dj + dz * u.di) < 0.17 && v.id < u.id) continue;
+      }
+      return true;
+    }
+    return false;
+  }
+
+  // emergency services pick a job and a route over the roads
+  _plan(v) {
+    const W = this.world;
+    let target = null, bd = 1e9;
+    const near = (x, z) => dist2(v.x, v.z, x, z);
+    const taken = (o) => o.crew && o.crew !== v && o.crew.target === o && (o.crew.state === 'drive' || o.crew.state === 'work');
+    if (v.kind === 'fire') {
+      for (const o of W.objs) if (o && o.burning > 0.15 && o.state !== 'collapsing' && !taken(o)) { const d = near(o.x, o.z); if (d < bd) { bd = d; target = o; } }
+    } else if (v.kind === 'ambulance') {
+      for (const p of this.people) if (p.state === 'down' && p.role === 'civ' && !taken(p)) { const d = near(p.x, p.z); if (d < bd) { bd = d; target = p; } }
+    } else if (v.kind === 'police') {
+      for (const p of this.people) if ((p.role === 'bandit' || p.role === 'zombie') && p.state !== 'gone' && p.state !== 'down' && !taken(p)) { const d = near(p.x, p.z); if (d < bd) { bd = d; target = p; } }
+    }
+    if (!target) return;
+    const ti = toTile(target.x), tj = toTile(target.z);
+    const si = v.prog > 0 ? v.i + v.di : v.i, sj = v.prog > 0 ? v.j + v.dj : v.j;
+    if (!W.isRoad(si, sj)) return;
+    const goal = (i, j) => W.isRoad(i, j) && Math.abs(i - ti) <= 1 && Math.abs(j - tj) <= 1;
+    let path;
+    if (goal(si, sj)) path = [];
+    else path = this._bfs(si, sj, (i, j) => W.isRoad(i, j), goal, 900);
+    if (!path) return;
+    if (v.prog === 0) {
+      if (path.length) { const [ni, nj] = path.shift(); v.di = ni - v.i; v.dj = nj - v.j; }
+      else { v.state = 'work'; v.workT = 0; }
+    }
+    v.path = path;
+    v.target = target;
+    target.crew = v;
+  }
+
+  _work(v, dt) {
+    const G = this.G, W = this.world;
+    v.workT += dt;
+    const t = v.target;
+    let done = v.workT > 14 || !t;
+    if (!done && v.kind === 'fire') {
+      if (t.burning <= 0 || !W.objs[t.k] || W.objs[t.k] !== t) done = true;
+      else {
+        for (let n = 0; n < 3; n++) {
+          const k = Math.random();
+          G.fx.soft.spawn(v.x, 0.2, v.z, (t.x - v.x) * 1.3 + rand(-0.15, 0.15), 1.6 + rand(-0.2, 0.3), (t.z - v.z) * 1.3 + rand(-0.15, 0.15), 0.8, 0.05, 0.09 + k * 0.05, '#e8f6ff', '#9fd4ff', 0.8, -4, 0);
+        }
+        if (Math.random() < dt * 2) G.fx.soft.spawn(t.x, Math.max(0.3, t.height * 0.6), t.z, 0, 0.5, 0, 2, 0.2, 0.7, '#ffffff', '#e6eef4', 0.6, 0, 0.3);
+        t.burning = Math.max(0, t.burning - dt * 0.4);
+        for (const o of W.objsNear(t.x, t.z, 1.3)) if (o !== t && o.burning) o.burning = Math.max(0, o.burning - dt * 0.15);
+        v.yaw = Math.atan2(t.x - v.x, t.z - v.z);
+      }
+    } else if (!done && v.kind === 'ambulance') {
+      if (v.workT > 1.5) {
+        for (const p of this.people) if (p.state === 'down' && p.role === 'civ' && dist2(p.x, p.z, v.x, v.z) < 2.6) {
+          p.t = 0;
+          p.getup = rand(0.3, 1.2);
+          p.crew = null;
+          G.fx.puff(p.x, 0.15, p.z, '#ffffff');
+          G.fx.glow.spawn(p.x, 0.25, p.z, 0, 0.5, 0, 0.8, 0.12, 0.05, '#ff5a5a', '#ffffff', 0.9, 0, 0);
+        }
+        done = true;
+      }
+    } else if (!done && v.kind === 'police') {
+      if (v.workT > 1) {
+        for (const p of this.people) if ((p.role === 'bandit' || p.role === 'zombie') && p.state !== 'gone' && dist2(p.x, p.z, v.x, v.z) < 2.3) {
+          G.fx.puff(p.x, 0.12, p.z, '#4a78ff');
+          p.state = 'gone';
+          G.stats.arrested = (G.stats.arrested || 0) + 1;
+        }
+        if (v.workT > 2.5) done = true;
+      }
+    }
+    if (done) {
+      if (t) t.crew = null;
+      v.target = null;
+      v.path = null;
+      v.state = 'drive';
+      v.missT = 1;
+      this._pickDir(v, true);
+    }
+  }
+
+  _busStop(v, dt) {
+    if (v.unload) {
+      v.unload = false;
+      const n = Math.min(v.passengers || 0, randi(0, 2));
+      for (let k = 0; k < n; k++) {
+        const p = this.spawnPerson(v.x - v.dj * 0.35, v.z + v.di * 0.35, 'civ', { r: 0.25 });
+        if (p) { v.passengers--; this._newTarget(p, 4); }
+      }
+      v.boarding = 0;
+    }
+    if (v.boarding < 2 && Math.random() < dt * 2) {
+      const p = this._nearestPerson({ x: v.x, z: v.z }, (q) => q.role === 'civ' && (q.state === 'idle' || q.state === 'walk') && q.panic < 0.2 && !q.board && !q.door, 1.4);
+      if (p) { p.board = v; v.boarding++; }
+    }
   }
 
   // ---------- drawing ----------

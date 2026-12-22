@@ -134,7 +134,8 @@ export function generateCity(G, styleKey) {
   for (let k = 0; k < Math.min(8, water.length / 6); k++) { const [i, j] = pick(water); A.spawnAnimal('duck', tileCenter(i), tileCenter(j), { exact: true }); }
   for (let k = 0; k < Math.min(5, water.length / 15); k++) { const [i, j] = pick(water); A.spawnVehicle('boat', i, j); }
   const nCars = Math.min(40, Math.floor(roads.length / 6));
-  for (let k = 0; k < nCars; k++) { const [i, j] = pick(roads); A.spawnVehicle(pick(['car', 'car', 'car', 'car', 'taxi', 'bus', 'truck']), i, j); }
+  for (let k = 0; k < nCars; k++) { const [i, j] = pick(roads); A.spawnVehicle(pick(['car', 'car', 'car', 'car', 'taxi', 'bus', 'bus', 'truck', 'garbage', 'icecream']), i, j); }
+  if (roads.length) for (const kind of ['police', 'ambulance', 'fire']) { const [i, j] = pick(roads); A.spawnVehicle(kind, i, j); }
   A.spawnBirds(rand(-6, 6), rand(-6, 6), 7);
   A.spawnBirds(rand(-6, 6), rand(-6, 6), 6);
   return style;

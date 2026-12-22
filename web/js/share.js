@@ -5,7 +5,7 @@ import { SPECIES } from './agents.js';
 import { t } from './i18n.js';
 
 const SP = Object.keys(SPECIES);
-const VK = ['car', 'taxi', 'bus', 'truck', 'police', 'fire', 'boat'];
+const VK = ['car', 'taxi', 'bus', 'truck', 'police', 'fire', 'boat', 'ambulance', 'garbage', 'icecream'];
 
 function b64url(bytes) {
   let s = '';

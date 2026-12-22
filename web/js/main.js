@@ -612,9 +612,6 @@ function tick(dt) {
     }
     const fire = G.audio.loop('fireloop', 'fire');
     fire && fire.set(Math.min(0.35, G.burningCount * 0.02));
-    const pol = A.vehicles.some((v) => v.light && v.state === 'drive') && G.mode === 'destroy';
-    const sir = G.audio.loop('police', 'police');
-    sir && sir.set(pol ? 0.03 : 0);
   }
 
   shake *= Math.pow(0.02, dt);
